@@ -1,0 +1,1337 @@
+<script setup>
+import { supabase } from './lib/supabaseClient'
+import { toPng } from 'html-to-image'
+console.log('Supabase client initialized:', Boolean(supabase))
+
+function bubbleStyle(bubble, index) {
+  const rect = sceneElement.value?.getBoundingClientRect()
+
+  // 將泡泡的百分比位置換算成框框內的像素位置
+  const bubbleX = rect ? (bubble.x / 100) * rect.width : 0
+  const bubbleY = rect ? (bubble.y / 100) * rect.height : 0
+
+  const dx = bubbleX - pointer.value.x
+  const dy = bubbleY - pointer.value.y
+  const distance = Math.hypot(dx, dy)
+
+  const radius = 90
+  const force = distance < radius ? (1 - distance / radius) * 12 : 0
+  const angle = Math.atan2(dy, dx)
+
+  return {
+    left: `${bubble.x}%`,
+    top: `${bubble.y}%`,
+    '--push-x': `${Math.cos(angle) * force}px`,
+    '--push-y': `${Math.sin(angle) * force}px`,
+    '--float-duration': `${3.5 + (index % 4) * 0.55}s`,
+    '--float-delay': `${-((index % 5) * 0.7)}s`,
+  }
+}
+
+const answerMoods = [
+  { A: 'cozy', B: 'curious', C: 'cozy' },
+  { A: 'cozy', B: 'playful', C: 'cozy' },
+  { A: 'curious', B: 'cozy', C: 'curious' },
+  { A: 'cozy', B: 'playful', C: 'curious' },
+  { A: 'cozy', B: 'curious', C: 'playful' },
+]
+
+const moodProfiles = {
+  cozy: {
+    title: '暖呼呼陪伴兔',
+    description: '妳喜歡把平凡的小事，過成溫暖的回憶。',
+  },
+  curious: {
+    title: '好奇探索兔',
+    description: '妳總能在日常裡，找到值得期待的新發現。',
+  },
+  playful: {
+    title: '調皮搗蛋兔',
+    description: '妳的聖誕心情裡，藏著一點幽默和小驚喜。',
+  },
+}
+
+const quizResult = computed(() => {
+  const scores = {
+    cozy: 0,
+    curious: 0,
+    playful: 0,
+  }
+
+  answers.value.forEach((answer, questionIndex) => {
+    if (!answer) return
+
+    const mood = answerMoods[questionIndex][answer]
+    scores[mood]++
+  })
+
+  const highestScore = Math.max(...Object.values(scores))
+  const lastAnswerMood = answerMoods[4][answers.value[4]]
+
+  // 若同分，優先採用第 5 題選出的心情
+  const winner =
+    scores[lastAnswerMood] === highestScore
+      ? lastAnswerMood
+      : Object.keys(scores).find((mood) => scores[mood] === highestScore)
+
+  return moodProfiles[winner]
+})
+
+import { computed, ref } from 'vue'
+
+const sceneElement = ref(null)
+const pointer = ref({ x: -1000, y: -1000 })
+function updatePointer(event) {
+  const rect = sceneElement.value?.getBoundingClientRect()
+  if (!rect) return
+
+  pointer.value = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  }
+}
+
+function clearPointer() {
+  pointer.value = { x: -1000, y: -1000 }
+}
+
+
+const screen = ref('intro')
+const currentIndex = ref(0)
+
+const questions = [
+  {
+    title: '冬天的午後，兔兔邀妳出門，妳最想……',
+    options: [
+      { id: 'A', text: '找間暖暖的小店，慢慢探索好吃的' },
+      { id: 'B', text: '去逛逛，看看會不會遇到有趣的小東西' },
+      { id: 'C', text: '散步聊天，沿路再決定要去哪裡' },
+    ],
+  },
+  {
+    title: '兔兔點了一大盤素肉炒飯，吃到一半說「有點膩了」……',
+    options: [
+      { id: 'A', text: '陪牠慢慢吃完，不能浪費！' },
+      { id: 'B', text: '先笑牠怎麼這麼認真，然後幫牠拍照' },
+      { id: 'C', text: '再找一樣小點心，換個口味繼續吃' },
+    ],
+  },
+  {
+    title: '如果一起安排一個小小的聖誕行程，妳會選……',
+    options: [
+      { id: 'A', text: '做一件可以帶回家的手作' },
+      { id: 'B', text: '找一間想吃很久的店，好好吃一頓' },
+      { id: 'C', text: '去沒去過的地方走走逛逛' },
+    ],
+  },
+  {
+    title: '聖誕兔兔要送妳一份小驚喜，妳最期待……',
+    options: [
+      { id: 'A', text: '一段真心寫下來的祝福' },
+      { id: 'B', text: '一個可以一起玩的有趣小東西' },
+      { id: 'C', text: '一份包裝神秘、拆開才知道到的神秘禮物' },
+    ],
+  },
+  {
+    title: '今天的兔兔想替妳選一種聖誕心情：',
+    options: [
+      { id: 'A', text: '溫溫暖暖的，慢慢享受現在' },
+      { id: 'B', text: '開心的，準備收集新的探險回憶' },
+      { id: 'C', text: '有點小調皮，最好可以笑出聲' },
+    ],
+  },
+]
+
+// 每題的答案先存在瀏覽器記憶體，之後才會接後台
+const answers = ref(Array(questions.length).fill(null))
+
+const attemptId = ref('')
+const questionStartedAt = ref(0)
+const isSubmitting = ref(false)
+const submitError = ref('')
+
+const currentQuestion = computed(() => questions[currentIndex.value])
+const selectedAnswer = computed(() => answers.value[currentIndex.value])
+const progressPercent = computed(
+  () => ((currentIndex.value + 1) / questions.length) * 100,
+)
+
+const keywordTexts = [
+  '敲敲打打',
+  '儀式感',
+  '蔬食',
+  '喔居然',
+  '有趣展覽',
+  '運動',
+  '覺得療癒',
+  '鮭魚炒飯',
+]
+
+const cardStyle = ref('A')
+const ambientLabels = [
+  '聖誕快樂',
+  '一起散步',
+  '小小回憶',
+  '兔兔出沒',
+  '慢慢吃飯',
+  '今天療癒',
+  '新的探險',
+  '敲敲打打',
+]
+
+const visibleAmbientLabels = computed(() => {
+  const personalTexts = new Set(
+    backgroundKeywords.value.map((bubble) => bubble.text.trim())
+  )
+
+  return [...new Set(ambientLabels)].filter(
+    (label) => !personalTexts.has(label)
+  )
+})
+
+// 兔兔框內的 12 個可用位置
+const bubbleSlots = [
+  { x: 22, y: 13 }, { x: 76, y: 9 },
+  { x: 30, y: 29 }, { x: 82, y: 34 },
+  { x: 18, y: 48 }, { x: 70, y: 44 },
+  { x: 28, y: 63 }, { x: 80, y: 61 },
+  { x: 20, y: 79 }, { x: 72, y: 75 },
+  { x: 34, y: 91 }, { x: 78, y: 88 },
+]
+
+function shuffle(items) {
+  return [...items].sort(() => Math.random() - 0.5)
+}
+
+const backgroundKeywords = ref(
+  shuffle(bubbleSlots)
+    .slice(0, keywordTexts.length)
+    .map((slot, index) => ({
+      id: `bubble-${index}`,
+      text: keywordTexts[index],
+      x: slot.x,
+      y: slot.y,
+    }))
+)
+
+let nextBubbleId = keywordTexts.length
+
+const showKeywordEditor = ref(false)
+const newKeyword = ref('')
+
+function addKeyword() {
+  const text = newKeyword.value.trim()
+
+  if (!text) return
+
+  if ([...text].length > 8) {
+    alert('每個泡泡最多 8 個字喔')
+    return
+  }
+
+  if (backgroundKeywords.value.some((bubble) => bubble.text === text)) {
+    newKeyword.value = ''
+    return
+  }
+
+  const usedSlots = new Set(
+    backgroundKeywords.value.map((bubble) => `${bubble.x},${bubble.y}`)
+  )
+
+  const availableSlots = bubbleSlots.filter(
+    (slot) => !usedSlots.has(`${slot.x},${slot.y}`)
+  )
+
+  if (availableSlots.length === 0) {
+    alert('泡泡位置已滿，刪掉一個泡泡後就能再加入喔')
+    return
+  }
+
+  const slot = availableSlots[Math.floor(Math.random() * availableSlots.length)]
+
+  backgroundKeywords.value.push({
+    id: `bubble-${nextBubbleId++}`,
+    text,
+    x: slot.x,
+    y: slot.y,
+  })
+
+  newKeyword.value = ''
+}
+
+function removeKeyword(id) {
+  backgroundKeywords.value = backgroundKeywords.value.filter(
+    (bubble) => bubble.id !== id
+  )
+}
+
+// const keywordPositions = [
+//   { top: '8%', left: '3%' },
+//   { top: '9%', right: '3%' },
+//   { top: '31%', left: '1%' },
+//   { top: '34%', right: '1%' },
+//   { bottom: '28%', left: '1%' },
+//   { bottom: '26%', right: '1%' },
+//   { bottom: '8%', left: '6%' },
+//   { bottom: '8%', right: '5%' },
+// ]
+
+function startQuiz() {
+  attemptId.value = crypto.randomUUID()
+  answers.value = Array(questions.length).fill(null)
+  currentIndex.value = 0
+  questionStartedAt.value = performance.now()
+  submitError.value = ''
+  screen.value = 'quiz'
+}
+
+function selectAnswer(optionId) {
+  answers.value[currentIndex.value] = optionId
+}
+
+function goBack() {
+  if (currentIndex.value === 0) {
+    screen.value = 'intro'
+    return
+  }
+
+  currentIndex.value--
+  questionStartedAt.value = performance.now()
+  submitError.value = ''
+}
+
+async function goNext() {
+  if (!selectedAnswer.value || isSubmitting.value) return
+
+  isSubmitting.value = true
+  submitError.value = ''
+
+  const questionNumber = currentIndex.value + 1
+  const answerDuration = Math.round(
+    performance.now() - questionStartedAt.value,
+  )
+  const requestStartedAt = performance.now()
+
+  try {
+    const { error } = await supabase.from('answer_events').insert({
+      attempt_id: attemptId.value,
+      question_id: questionNumber,
+      selected_option_id: selectedAnswer.value,
+      answer_duration_ms: answerDuration,
+    })
+
+    if (error) throw error
+
+    const apiLatency = Math.round(performance.now() - requestStartedAt)
+    console.info(`Q${questionNumber} saved (${apiLatency} ms)`)
+
+    if (currentIndex.value === questions.length - 1) {
+      screen.value = 'result'
+    } else {
+      currentIndex.value++
+      questionStartedAt.value = performance.now()
+    }
+  } catch (error) {
+    console.error('Answer save failed:', error)
+    submitError.value = '答案暫時沒有送出，請再試一次。'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+function restartQuiz() {
+  answers.value = Array(questions.length).fill(null)
+  currentIndex.value = 0
+  screen.value = 'intro'
+}
+
+const cardElement = ref(null)
+
+const savedImageUrl = ref('')
+const isGenerating = ref(false)
+const exportError = ref('')
+
+// async function generateCardImage() {
+//   if (!cardElement.value || isGenerating.value) return
+
+//   isGenerating.value = true
+//   exportError.value = ''
+
+//   try {
+//     savedImageUrl.value = await toPng(cardElement.value, {
+//       pixelRatio: 2,
+//       cacheBust: true,
+//     })
+//   } catch (error) {
+//     console.error('Card image export failed:', error)
+//     exportError.value = '圖片製作失敗，請稍後再試一次。'
+//   } finally {
+//     isGenerating.value = false
+//   }
+// }
+
+function downloadPng(dataUrl) {
+  const link = document.createElement('a')
+  link.href = dataUrl
+  link.download = 'christmas-bunny-card.png'
+  link.click()
+}
+
+async function saveCardToPhone() {
+  if (!cardElement.value || isGenerating.value) return
+
+  isGenerating.value = true
+  exportError.value = ''
+
+  try {
+    const dataUrl = await toPng(cardElement.value, {
+      pixelRatio: 2,
+      cacheBust: true,
+    })
+
+    const blob = await (await fetch(dataUrl)).blob()
+    const file = new File([blob], 'christmas-bunny-card.png', {
+      type: 'image/png',
+    })
+
+    if (
+      navigator.share &&
+      navigator.canShare?.({ files: [file] })
+    ) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: '雅文的聖誕兔兔小卡',
+        })
+        return
+      } catch (error) {
+        // 使用者關閉分享選單時，不再觸發下載
+        if (error.name === 'AbortError') return
+
+        console.warn('分享失敗，改用下載 PNG', error)
+      }
+    }
+
+    // 不支援分享圖片時，改下載 PNG 檔
+    downloadPng(dataUrl)
+  } catch (error) {
+    console.error('Card image export failed:', error)
+    exportError.value = '圖片製作失敗，請稍後再試一次。'
+  } finally {
+    isGenerating.value = false
+  }
+}
+
+</script>
+
+<template>
+  <main class="page">
+    <div class="brand">✦ CHRISTMAS BUNNY ✦</div>
+
+    <!-- 開場頁 -->
+    <section v-if="screen === 'intro'" class="content">
+      <div class="rabbit-wrap">
+        <img class="rabbit" src="/rabbit.png" alt="抱著聖誕禮物的兔兔" />
+      </div>
+
+      <p class="eyebrow">A LITTLE CHRISTMAS SURPRISE</p>
+
+      <h1>
+        嗨 ~ 聖誕兔兔有一份<br />
+        小任務給妳。
+      </h1>
+
+      <p class="description">
+        大概花一分鐘，準備好了嗎？<br />
+        沒有對錯，跟著心情選就好。
+      </p>
+
+      <button class="primary-button" @click="startQuiz">
+        開始小任務 <span>→</span>
+      </button>
+    </section>
+
+    <!-- 五題測驗頁：每次只顯示一題 -->
+    <section v-else-if="screen === 'quiz'" class="content quiz-content">
+      <div class="quiz-meta">
+        <span>兔兔心情小測驗</span>
+        <span>{{ currentIndex + 1 }} / {{ questions.length }}</span>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-bar" :style="{ width: progressPercent + '%' }"></div>
+      </div>
+
+      <p class="eyebrow question-number">
+        QUESTION {{ String(currentIndex + 1).padStart(2, '0') }}
+      </p>
+
+      <h1 class="question-title">{{ currentQuestion.title }}</h1>
+
+      <div class="options">
+        <button v-for="option in currentQuestion.options" :key="option.id" class="option"
+          :class="{ selected: selectedAnswer === option.id }" @click="selectAnswer(option.id)">
+          <span class="radio"></span>
+          <span>{{ option.text }}</span>
+        </button>
+      </div>
+
+      <p class="hint">沒有標準答案，選一個最像妳現在心情的就好 ♡</p>
+      <p v-if="submitError" class="error-message">
+        {{ submitError }}
+      </p>
+
+      <div class="navigation">
+        <button class="back-button" @click="goBack">
+          {{ currentIndex === 0 ? '← 回到開場' : '← 上一題' }}
+        </button>
+
+        <button class="next-button" :disabled="!selectedAnswer || isSubmitting" @click="goNext">
+          {{ isSubmitting ? '送出中…' : currentIndex === questions.length - 1 ? '完成測驗' : '下一題' }} →
+        </button>
+      </div>
+    </section>
+
+    <!-- 加入兔兔結果 -->
+    <section v-else-if="screen === 'result'" class="content result-content">
+      <p class="eyebrow result-eyebrow">測驗完成 · 兔兔出現了</p>
+
+      <h1 class="result-title">
+        妳今天是 <span>{{ quizResult.title }}</span>
+      </h1>
+
+      <p class="result-description">{{ quizResult.description }}</p>
+
+      <div ref="sceneElement" class="bunny-scene" @pointermove="updatePointer" @pointerleave="clearPointer"
+        @pointercancel="clearPointer">
+
+        <img class="result-rabbit" src="/rabbit.png" alt="聖誕兔兔" />
+
+        <div v-for="(bubble, index) in backgroundKeywords" :key="bubble.id" class="keyword-chip"
+          :class="{ 'keyword-chip--above': bubble.y < 50 }" :style="bubbleStyle(bubble, index)">
+          <span>{{ bubble.text }}</span>
+
+          <button class="remove-keyword" type="button" :aria-label="`刪除${bubble.text}`"
+            @click="removeKeyword(bubble.id)">
+            ×
+          </button>
+        </div>
+
+      </div>
+
+      <button class="custom-keywords-button" type="button" @click="showKeywordEditor = !showKeywordEditor">
+        {{ showKeywordEditor ? '完成編輯' : '＋ 加入自定背景文字' }}
+      </button>
+
+      <div v-if="showKeywordEditor" class="keyword-editor">
+        <p class="editor-title">寫一個你想放進卡片的詞</p>
+
+        <form class="keyword-input-row" @submit.prevent="addKeyword">
+          <input v-model="newKeyword" type="text" maxlength="8" placeholder="例如：一起散步" aria-label="自定背景文字" />
+
+          <button type="submit" :disabled="!newKeyword.trim()">
+            加入
+          </button>
+        </form>
+
+        <p class="editor-hint">
+          最多 12 個泡泡，每個泡泡最多 8 個字。
+        </p>
+      </div>
+
+      <p class="keyword-note">
+        背景關鍵字可以保留預設，也可以自己添加關鍵詞
+      </p>
+
+      <button class="blessing-button" type="button" @click="screen = 'card'">
+        收下兔兔祝福 🎁
+      </button>
+
+      <button class="restart-button" type="button" @click="restartQuiz">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 11a9 9 0 1 1 2.64 6.36" />
+          <path d="M3 4v7h7" />
+        </svg>
+        <span>再測一次</span>
+      </button>
+
+    </section>
+
+    <!-- 收下祝福後的小卡頁面 -->
+    <section v-else-if="screen === 'card'" class="content final-card-content">
+      <p class="eyebrow">A CHRISTMAS NOTE FOR YOU</p>
+
+      <div class="style-switch">
+        <span>卡片氛圍</span>
+
+        <button type="button" :class="{ active: cardStyle === 'A' }" :aria-pressed="cardStyle === 'A'"
+          @click="cardStyle = 'A'">
+          A 回憶泡泡
+        </button>
+
+        <button type="button" :class="{ active: cardStyle === 'B' }" :aria-pressed="cardStyle === 'B'"
+          @click="cardStyle = 'B'">
+          B 聖誕泡泡雨
+        </button>
+      </div>
+
+      <!-- 最後呈現的小卡_可以選擇 A / B 樣式 -->
+
+      <div ref="cardElement" class="final-card">
+        <div class="card-bubble-layer" aria-hidden="true">
+          <!-- A、B 都保留雅文的個人關鍵字 -->
+          <span v-for="bubble in backgroundKeywords" :key="bubble.id" class="card-keyword-chip"
+            :style="{ left: `${bubble.x}%`, top: `${bubble.y}%` }">
+            {{ bubble.text }}
+          </span>
+
+          <!-- B 額外加入裝飾文字；重複個人關鍵字會自動略過 -->
+          <template v-if="cardStyle === 'B'">
+            <span v-for="(label, index) in visibleAmbientLabels" :key="`ambient-${label}`" class="card-ambient-chip"
+              :class="`ambient-bubble-${index + 1}`">
+              {{ label }}
+            </span>
+          </template>
+        </div>
+
+        <div class="card-text-mask" aria-hidden="true"></div>
+
+        <p class="card-brand">✦ CHRISTMAS BUNNY ✦</p>
+
+        <img class="card-rabbit" src="/rabbit.png" alt="聖誕兔兔" />
+
+        <p class="card-greeting">MERRY CHRISTMAS</p>
+
+        <h1 class="card-title">雅文，聖誕快樂！</h1>
+
+        <p class="card-message">
+          謝謝妳陪我一起吃飯、散步、運動、逛展覽，<br />
+          還有一起敲敲打打做戒指。<br />
+          <br />
+          那些看起來平常的小事，<br />
+          都被我好好收進今年的回憶裡。<br />
+          <br />
+          希望這份小禮物，能替妳留住一點聖誕心情。<br />
+          新的一年，也期待和妳一起解鎖更多有趣的小日常。
+        </p>
+
+        <p class="card-signature">— Deji ♡</p>
+      </div>
+
+      <button 
+      class="blessing-button" 
+      type="button" 
+      :disabled="isGenerating" 
+      @click="saveCardToPhone"
+      >
+        {{ isGenerating ? '正在製作卡片…' : '儲存圖片至手機' }}
+      </button>
+
+      <p v-if="exportError" class="error-message">
+        {{ exportError }}
+      </p>
+
+      <div v-if="savedImageUrl" class="save-image-panel">
+        <p class="editor-hint">
+          點擊後請在分享選單選「儲存影像」；若沒有此選項，可選「儲存到檔案」。
+        </p>
+        <!-- <p>
+          卡片圖片完成了！長按圖片，選擇「加入照片」或「儲存影像」。
+        </p> -->
+        <img class="save-image-preview" :src="savedImageUrl" alt="雅文的聖誕兔兔小卡" />
+      </div>
+
+      <button class="back-button" type="button" @click="screen = 'result'">
+        ← 回到兔兔卡
+      </button>
+    </section>
+
+  </main>
+</template>
+
+<style scoped>
+:global(*) {
+  box-sizing: border-box;
+}
+
+:global(body) {
+  margin: 0;
+  min-width: 320px;
+  display: block;
+  background: #f8f5ef;
+  color: #3b514a;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Noto Sans CJK TC",
+    "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
+:global(#app) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page {
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(50px, env(safe-area-inset-top)) 24px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    radial-gradient(ellipse at 50% 32%, #f0e5d8 0, transparent 38%),
+    linear-gradient(180deg, #fbf8f2, #f6eee5);
+}
+
+.brand {
+  margin-top: 8px;
+  color: #6a806c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.content {
+  width: min(100%, 390px);
+  margin: auto 0;
+  text-align: center;
+}
+
+.rabbit-wrap {
+  width: 230px;
+  height: 255px;
+  margin: 0 auto 18px;
+}
+
+.rabbit {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: #9b7568;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+h1 {
+  margin: 0;
+  color: #3b514a;
+  font-family: "Noto Serif CJK TC", "Songti TC", serif;
+  font-size: clamp(24px, 7vw, 29px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.description {
+  margin: 14px 0 24px;
+  color: #7e827a;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.primary-button,
+.secondary-button,
+.next-button {
+  min-height: 52px;
+  border-radius: 28px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.primary-button,
+.next-button {
+  color: white;
+  background: #64816f;
+  border: 0;
+}
+
+.primary-button {
+  width: 100%;
+  box-shadow: 0 6px 14px #647f6d2b;
+}
+
+.primary-button span {
+  margin-left: 8px;
+}
+
+.quiz-content {
+  text-align: left;
+}
+
+.quiz-meta {
+  display: flex;
+  justify-content: space-between;
+  color: #85877e;
+  font-size: 11px;
+}
+
+.progress-track {
+  height: 4px;
+  margin: 12px 0 30px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e8e3d9;
+}
+
+.progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: #708b76;
+  transition: width 180ms ease;
+}
+
+.question-number {
+  margin-bottom: 10px;
+}
+
+.question-title {
+  min-height: 92px;
+  text-align: left;
+  font-size: 23px;
+}
+
+.options {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 14px 16px;
+  border: 1px solid #e6e0d6;
+  border-radius: 16px;
+  background: #fffdf9;
+  color: #4b5b53;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.option.selected {
+  border-color: #64816f;
+  background: #f1f5ef;
+}
+
+.radio {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border: 1.5px solid #b7c4b5;
+  border-radius: 50%;
+}
+
+.option.selected .radio {
+  border: 6px solid #64816f;
+}
+
+.hint {
+  margin: 24px 0;
+  color: #8b8d84;
+  font-size: 11px;
+  text-align: center;
+}
+
+.navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.back-button {
+  border: 0;
+  background: transparent;
+  color: #8b8178;
+  font: inherit;
+  font-size: 12px;
+  margin-top: 10px;
+}
+
+.next-button {
+  padding: 0 24px;
+}
+
+.next-button:disabled {
+  cursor: not-allowed;
+  background: #bdc8bf;
+}
+
+.result-content {
+  margin: 28px 0 24px;
+  text-align: center;
+}
+
+.small-rabbit {
+  width: 180px;
+  height: 200px;
+}
+
+.secondary-button {
+  width: 100%;
+  color: #64816f;
+  background: #fffaf3;
+  border: 1px solid #d8dfd3;
+}
+
+.error-message {
+  margin: 10px 0;
+  color: #a54e52;
+  font-size: 12px;
+  text-align: center;
+}
+
+.result-content {
+  text-align: center;
+}
+
+.result-eyebrow {
+  margin-bottom: 8px;
+}
+
+.result-title {
+  font-size: 23px;
+}
+
+.result-title span {
+  color: #ed5792;
+}
+
+.result-description {
+  margin: 5px 0 18px;
+}
+
+.bunny-scene {
+  position: relative;
+  width: 100%;
+  height: 400px;
+  overflow: hidden;
+  border: 2px solid #e8d9c2;
+  border-radius: 22px;
+  background: #fbf6ee;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+@keyframes ambient-drift {
+  from {
+    translate: -2px 2px;
+    rotate: -3deg;
+  }
+
+  to {
+    translate: 3px -6px;
+    rotate: 3deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-bubbles span {
+    animation: none;
+  }
+}
+
+.result-rabbit {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 220px;
+  height: 280px;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+}
+
+.keyword-chip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 40%;
+  padding: 7px 9px;
+  border: 1px solid #e7dfd2;
+  border-radius: 22px;
+  background: #fffdf8;
+  color: #6f8174;
+  font-size: 12px;
+  white-space: nowrap;
+
+  transform: translate(calc(-50% + var(--push-x, 0px)),
+      calc(-50% + var(--push-y, 0px)));
+  transition: transform 180ms ease-out;
+
+  animation: bubble-float var(--float-duration, 4s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+}
+
+.custom-keywords-button {
+  align-self: center;
+  min-height: 42px;
+  margin-top: 14px;
+  padding: 0 20px;
+  border: 1px solid #cbd7cc;
+  border-radius: 24px;
+  background: #fffdf9;
+  color: #64816f;
+  font: inherit;
+  font-size: 13px;
+}
+
+.keyword-note {
+  margin: 12px 0 14px;
+  color: #9b958a;
+  font-size: 10px;
+}
+
+.blessing-button {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 28px;
+  background: #64816f;
+  color: white;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  margin-top: 16px;
+}
+
+.restart-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  margin: 8px auto 0;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: #7e897f;
+  font: inherit;
+  font-size: 12px;
+}
+
+.restart-button:active {
+  opacity: 0.65;
+}
+
+.keyword-editor {
+  width: min(100% - 40px, 360px);
+  margin: 12px auto 0;
+  padding: 16px;
+  border: 1px solid #e8dfd2;
+  border-radius: 18px;
+  background: #fffaf3;
+  box-sizing: border-box;
+}
+
+.editor-title {
+  margin: 0 0 10px;
+  color: #718276;
+  font-size: 13px;
+}
+
+.keyword-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.keyword-input-row input {
+  min-width: 0;
+  flex: 1;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e8dfd2;
+  border-radius: 12px;
+  background: white;
+  color: #46564d;
+  font: inherit;
+  font-size: 14px;
+}
+
+.keyword-input-row button {
+  min-width: 58px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #718779;
+  color: white;
+  font: inherit;
+  font-size: 13px;
+}
+
+.keyword-input-row button:disabled {
+  opacity: 0.45;
+}
+
+.editor-hint {
+  margin: 9px 0 0;
+  color: #a49b8e;
+  font-size: 11px;
+}
+
+.remove-keyword {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f2eee6;
+  color: #928b80;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.keyword-chip--above {
+  background: rgb(255 253 248 / 50%);
+  /* border-color: rgb(231 223 210 / 60%); */
+}
+
+@keyframes bubble-float {
+
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  50% {
+    translate: 3px -7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyword-chip {
+    animation: none;
+    translate: 0 0;
+  }
+}
+
+/* 小卡樣式 */
+.final-card-content {
+  margin: 28px 0 24px;
+}
+
+.final-card {
+  padding: 22px 18px;
+  border: 2px solid #e8d9c2;
+  border-radius: 22px;
+  background: #fffaf3;
+  box-shadow: 0 8px 24px #6a58451a;
+}
+
+/* 最底層：裝飾泡泡 */
+.card-bubble-layer {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 中間層：只淡化祝福文字區域的泡泡 */
+.card-text-mask {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 4%;
+  bottom: 8%;
+  left: 4%;
+  border-radius: 20px;
+  background: linear-gradient(180deg,
+      rgb(255 250 243 / 72%),
+      rgb(255 250 243 / 90%) 18%,
+      rgb(255 250 243 / 90%));
+  pointer-events: none;
+}
+
+/* 最上層：卡片內容保持清楚 */
+.final-card> :not(.card-bubble-layer):not(.card-text-mask) {
+  position: relative;
+  z-index: 2;
+}
+
+.style-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #7e827a;
+  font-size: 12px;
+}
+
+.style-switch button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d8dfd3;
+  border-radius: 18px;
+  background: #fffdf9;
+  color: #64816f;
+  font: inherit;
+  font-size: 11px;
+}
+
+.style-switch button.active {
+  border-color: #64816f;
+  background: #64816f;
+  color: white;
+}
+
+.final-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* 泡泡在卡片文字和兔兔後面，不會擋住內容 */
+.card-bubble-layer {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.card-keyword-chip,
+.card-ambient-chip {
+  position: absolute;
+  display: block;
+  max-width: 42%;
+  padding: 5px 8px;
+  border: 1px solid rgb(231 223 210 / 55%);
+  border-radius: 20px;
+  background: rgb(255 253 248 / 60%);
+  color: #829084;
+  font-size: 10px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: ambient-drift 4s ease-in-out infinite alternate;
+}
+
+.card-ambient-chip {
+  background: rgb(255 253 248 / 48%);
+  font-size: 9px;
+}
+
+/* B 的裝飾泡泡位置 */
+.ambient-bubble-1 {
+  top: 8%;
+  left: 48%;
+}
+
+.ambient-bubble-2 {
+  top: 20%;
+  left: 83%;
+}
+
+.ambient-bubble-3 {
+  top: 32%;
+  left: 15%;
+}
+
+.ambient-bubble-4 {
+  top: 43%;
+  left: 87%;
+}
+
+.ambient-bubble-5 {
+  top: 57%;
+  left: 13%;
+}
+
+.ambient-bubble-6 {
+  top: 68%;
+  left: 84%;
+}
+
+.ambient-bubble-7 {
+  top: 81%;
+  left: 22%;
+}
+
+.ambient-bubble-8 {
+  top: 91%;
+  left: 67%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .card-keyword-chip,
+  .card-ambient-chip {
+    animation: none;
+  }
+}
+
+.card-brand {
+  margin: 0;
+  color: #6a806c;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.card-rabbit {
+  display: block;
+  width: 150px;
+  height: 170px;
+  margin: 12px auto 4px;
+  object-fit: contain;
+}
+
+.card-greeting {
+  margin: 0 0 8px;
+  color: #9b7568;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.card-title {
+  font-size: 22px;
+}
+
+.card-message {
+  margin: 16px 0;
+  color: #6f746d;
+  font-size: 12px;
+  line-height: 2;
+}
+
+.card-signature {
+  margin: 0;
+  color: #6a806c;
+  font-size: 13px;
+}
+
+/* 儲存卡片的預覽樣式 */
+.save-image-panel {
+  margin-top: 16px;
+  color: #7e827a;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.save-image-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  border: 1px solid #e8d9c2;
+  border-radius: 14px;
+}
+
+</style>
