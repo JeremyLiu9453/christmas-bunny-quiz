@@ -384,9 +384,34 @@ async function saveCardToPhone() {
   exportError.value = ''
 
   try {
+    await document.fonts.ready
+
+    const images = [...cardElement.value.querySelectorAll('img')]
+
+    await Promise.all(
+      images.map(async (img) => {
+        if (!img.complete) {
+          await new Promise((resolve, reject) => {
+            img.addEventListener('load', resolve, { once: true })
+            img.addEventListener('error', reject, { once: true })
+          })
+        }
+
+        if (img.decode) {
+          await img.decode()
+        }
+      })
+    )
+
+    // 讓 Safari 多完成幾次畫面繪製
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    })
+
     const dataUrl = await toPng(cardElement.value, {
       pixelRatio: 2,
       cacheBust: true,
+      stabilizationAttempts: 3,
     })
 
     const blob = await (await fetch(dataUrl)).blob()
@@ -619,12 +644,7 @@ async function saveCardToPhone() {
         <p class="card-signature">— Deji ♡</p>
       </div>
 
-      <button 
-      class="blessing-button" 
-      type="button" 
-      :disabled="isGenerating" 
-      @click="saveCardToPhone"
-      >
+      <button class="blessing-button" type="button" :disabled="isGenerating" @click="saveCardToPhone">
         {{ isGenerating ? '正在製作卡片…' : '儲存圖片至手機' }}
       </button>
 
@@ -1333,5 +1353,4 @@ h1 {
   border: 1px solid #e8d9c2;
   border-radius: 14px;
 }
-
 </style>
