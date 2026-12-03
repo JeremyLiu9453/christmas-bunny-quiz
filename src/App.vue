@@ -1,6 +1,14 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { supabase } from './lib/supabaseClient'
 import { toPng } from 'html-to-image'
+
+const feedbackBackground = ref('')
+const feedbackMessage = ref('')
+const isSendingFeedback = ref(false)
+const feedbackSent = ref(false)
+const feedbackError = ref('')
+
 console.log('Supabase client initialized:', Boolean(supabase))
 
 function bubbleStyle(bubble, index) {
@@ -77,8 +85,6 @@ const quizResult = computed(() => {
   return moodProfiles[winner]
 })
 
-import { computed, ref } from 'vue'
-
 const sceneElement = ref(null)
 const pointer = ref({ x: -1000, y: -1000 })
 function updatePointer(event) {
@@ -98,6 +104,17 @@ function clearPointer() {
 
 const screen = ref('intro')
 const currentIndex = ref(0)
+
+const selectedTheme = ref('pistachio')
+const themeOptions = [
+  { id: 'pistachio', name: '開心果', swatch: '#eadbc7' },
+  { id: 'matcha', name: '宇治抹茶', swatch: '#55745e' },
+  { id: 'christmas', name: '聖誕氣息', swatch: '#84383e' },
+  { id: 'romance', name: '浪漫節氣', swatch: '#e8d5e9' },
+  { id: 'winter', name: '凜冬漫雪', swatch: '#d8ebf3' },
+]
+
+
 
 const questions = [
   {
@@ -339,6 +356,37 @@ async function goNext() {
   }
 }
 
+async function submitBackgroundFeedback() {
+  if (!feedbackBackground.value.trim() && !feedbackMessage.value.trim()) {
+    feedbackError.value = '請填寫想要的背景顏色，或留下一段訊息。'
+    return
+  }
+
+  isSendingFeedback.value = true
+  feedbackError.value = ''
+
+  try {
+    const { error } = await supabase.functions.invoke(
+      'send-background-feedback',
+      {
+        body: {
+          color: feedbackBackground.value.trim(),
+          message: feedbackMessage.value.trim(),
+        },
+      }
+    )
+
+    if (error) throw error
+
+    feedbackSent.value = true
+  } catch (error) {
+    console.error('Feedback submission failed:', error)
+    feedbackError.value = '目前送出失敗，請稍後再試一次。'
+  } finally {
+    isSendingFeedback.value = false
+  }
+}
+
 function restartQuiz() {
   answers.value = Array(questions.length).fill(null)
   currentIndex.value = 0
@@ -450,7 +498,10 @@ async function saveCardToPhone() {
 </script>
 
 <template>
-  <main class="page">
+  <main class="page" :class="[
+    `theme-${selectedTheme}`,
+    { 'feedback-mode': screen === 'feedback' },
+  ]">
     <div class="brand">✦ CHRISTMAS BUNNY ✦</div>
 
     <!-- 開場頁 -->
@@ -471,8 +522,68 @@ async function saveCardToPhone() {
         沒有對錯，跟著心情選就好。
       </p>
 
+      <!-- 新增：五款背景主題 -->
+      <div class="theme-picker">
+        <p class="theme-picker-title">先挑一款背景主題</p>
+
+        <div class="theme-grid">
+          <button v-for="theme in themeOptions" :key="theme.id" type="button" class="theme-option"
+            :class="{ selected: selectedTheme === theme.id }" :aria-pressed="selectedTheme === theme.id"
+            @click="selectedTheme = theme.id">
+            <span class="theme-swatch" :style="{ backgroundColor: theme.swatch }"></span>
+            {{ theme.name }}
+          </button>
+        </div>
+
+        <!-- 新增:特別頁--空白留言頁入口 -->
+        <button type="button" class="suggestion-entry" @click="screen = 'feedback'">
+          ＋ 留言提案
+        </button>
+      </div>
+
       <button class="primary-button" @click="startQuiz">
         開始小任務 <span>→</span>
+      </button>
+    </section>
+
+    <!-- 空白留言頁入口 的 "填寫區塊" -->
+    <section v-else-if="screen === 'feedback'" class="content feedback-content">
+      <p class="eyebrow">A LITTLE NOTE FOR DEJI</p>
+      <h1 class="feedback-title">想要什麼樣的背景？</h1>
+      <p class="feedback-description">
+        留下你最喜歡的顏色，或想對 Deji 說的話。
+      </p>
+
+      <form v-if="!feedbackSent" class="feedback-form" @submit.prevent="submitBackgroundFeedback">
+        <label class="feedback-field">
+          最想敲碗的背景顏色
+          <input v-model="feedbackBackground" maxlength="60" placeholder="例如：奶油黃、星空藍" />
+        </label>
+
+        <label class="feedback-field">
+          想留下的訊息
+          <textarea v-model="feedbackMessage" maxlength="500" rows="5" placeholder="想說什麼都可以寫在這裡 ♡"></textarea>
+        </label>
+
+        <p class="feedback-privacy">
+          送出後，你填寫的內容會寄到 Deji 的信箱。
+        </p>
+
+        <p v-if="feedbackError" class="error-message">
+          {{ feedbackError }}
+        </p>
+
+        <button class="primary-button" type="submit" :disabled="isSendingFeedback">
+          {{ isSendingFeedback ? '送出中…' : '送給 Deji' }}
+        </button>
+      </form>
+
+      <p v-else class="feedback-success">
+        收到你的提案了，謝謝你 ♡
+      </p>
+
+      <button class="back-button" type="button" @click="screen = 'intro'">
+        ← 回到開場
       </button>
     </section>
 
@@ -702,8 +813,194 @@ async function saveCardToPhone() {
   background:
     radial-gradient(ellipse at 50% 32%, #f0e5d8 0, transparent 38%),
     linear-gradient(180deg, #fbf8f2, #f6eee5);
+
+  /*------ 自行選擇 的 卡片背景顏色 ------*/
+  --theme-page: linear-gradient(180deg, #fbf8f2, #f6eee5);
+  --theme-surface: #fffaf3;
+  --theme-text: #3b514a;
+  --theme-muted: #7e827a;
+  --theme-accent: #64816f;
+  --theme-accent-text: #ffffff;
+  --theme-border: #e8d9c2;
+
+  color: var(--theme-text);
+  background: var(--theme-page);
 }
 
+/* 卡片背景顏色 -- [宇治抹茶]  */
+.page.theme-matcha {
+  --theme-page: linear-gradient(180deg, #55745e, #355644);
+  --theme-surface: #5b795f;
+  --theme-text: #fff8e6;
+  --theme-muted: #e7e2cf;
+  --theme-accent: #eee5c9;
+  --theme-accent-text: #385643;
+  --theme-border: #c3d0b8;
+}
+
+/* 卡片背景顏色 -- [聖誕氣息]  */
+.page.theme-christmas {
+  --theme-page: linear-gradient(180deg, #873c42, #612b35);
+  --theme-surface: #854047;
+  --theme-text: #f8f1df;
+  --theme-muted: #eaded0;
+  --theme-accent: #b8c9a8;
+  --theme-accent-text: #36523f;
+  --theme-border: #d6b9a6;
+}
+
+/* 卡片背景顏色 -- [浪漫節氣]  */
+.page.theme-romance {
+  --theme-page: linear-gradient(180deg, #f1e4f0, #dfc8e2);
+  --theme-surface: #fbf4fa;
+  --theme-text: #49384e;
+  --theme-muted: #78657d;
+  --theme-accent: #8b668f;
+  --theme-accent-text: #ffffff;
+  --theme-border: #cfb9d2;
+}
+
+/* 卡片背景顏色 -- [凜冬漫雪]  */
+.page.theme-winter {
+  --theme-page: linear-gradient(180deg, #e8f4f8, #cfe5ef);
+  --theme-surface: #f7fcfd;
+  --theme-text: #344d5b;
+  --theme-muted: #687e89;
+  --theme-accent: #5e8495;
+  --theme-accent-text: #ffffff;
+  --theme-border: #b8d2df;
+}
+
+.page .brand,
+.page h1,
+.page .result-title,
+.page .card-title,
+.page .card-message,
+.page .card-signature {
+  color: var(--theme-text);
+}
+
+.page .eyebrow,
+.page .description,
+.page .result-description,
+.page .keyword-note,
+.page .card-greeting {
+  color: var(--theme-muted);
+}
+
+.page .final-card,
+.page .keyword-editor,
+.page .feedback-form {
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+}
+
+.page .blessing-button,
+.page .primary-button,
+.page .next-button {
+  color: var(--theme-accent-text);
+  background: var(--theme-accent);
+}
+
+.page .result-title span {
+  color: var(--theme-accent);
+}
+
+.feedback-mode {
+  background: #fffdf9;
+}
+
+.theme-picker {
+  margin: 18px 0;
+}
+
+.theme-picker-title {
+  margin-bottom: 10px;
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: 20px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.theme-option.active {
+  outline: 2px solid var(--theme-accent);
+}
+
+.theme-swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #0002;
+  border-radius: 50%;
+}
+
+.blank-swatch {
+  display: grid;
+  place-items: center;
+  color: var(--theme-muted);
+  font-size: 13px;
+}
+
+.feedback-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--theme-border);
+  border-radius: 18px;
+}
+
+.feedback-field {
+  display: grid;
+  gap: 7px;
+  color: var(--theme-text);
+  font-size: 12px;
+  text-align: left;
+}
+
+.feedback-field input,
+.feedback-field textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: #fffdf9;
+  color: #3b514a;
+  font: inherit;
+  font-size: 14px;
+}
+
+.feedback-field textarea {
+  resize: vertical;
+}
+
+.feedback-privacy,
+.feedback-success {
+  color: var(--theme-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* 卡片標題 ✦ CHRISTMAS BUNNY ✦ */
 .brand {
   margin-top: 8px;
   color: #6a806c;
@@ -712,6 +1009,7 @@ async function saveCardToPhone() {
   letter-spacing: 2px;
 }
 
+/* 開場頁的整個頁面 */
 .content {
   width: min(100%, 390px);
   margin: auto 0;
