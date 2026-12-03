@@ -8,6 +8,7 @@ const feedbackMessage = ref('')
 const isSendingFeedback = ref(false)
 const feedbackSent = ref(false)
 const feedbackError = ref('')
+const showFeedbackForm = ref(false)
 
 console.log('Supabase client initialized:', Boolean(supabase))
 
@@ -104,14 +105,107 @@ function clearPointer() {
 
 const screen = ref('intro')
 const currentIndex = ref(0)
-
 const selectedTheme = ref('pistachio')
+
+function selectTheme(themeId) {
+  selectedTheme.value = themeId
+  showFeedbackForm.value = false
+  feedbackError.value = ''
+}
+
+function toggleFeedbackForm() {
+  const isOpening = !showFeedbackForm.value
+
+  // 重新開啟已成功送出的提案時，清空上一筆答案
+  if (isOpening && feedbackSent.value) {
+    feedbackBackground.value = ''
+    feedbackMessage.value = ''
+    feedbackSent.value = false
+  }
+
+  showFeedbackForm.value = isOpening
+  feedbackError.value = ''
+}
+
+function randomBetween(min, max) {
+  return Math.random() * (max - min) + min
+}
+
+function createParticles(count, options) {
+  return Array.from({ length: count }, () => ({
+    left: randomBetween(2, 98),
+    duration: randomBetween(options.durationMin, options.durationMax),
+    delay: -randomBetween(0, options.durationMax),
+    size: randomBetween(options.sizeMin, options.sizeMax),
+    opacity: randomBetween(options.opacityMin, options.opacityMax),
+    blur: randomBetween(options.blurMin, options.blurMax),
+    sway1: randomBetween(options.swayMin, options.swayMax),
+    sway2: randomBetween(options.swayMin, options.swayMax),
+    sway3: randomBetween(options.swayMin, options.swayMax),
+    sway4: randomBetween(options.swayMin, options.swayMax),
+  }))
+}
+
+function particleStyle(particle) {
+  return {
+    left: `${particle.left}%`,
+    '--particle-duration': `${particle.duration}s`,
+    '--particle-delay': `${particle.delay}s`,
+    '--particle-size': `${particle.size}px`,
+    '--particle-opacity': particle.opacity,
+    '--particle-blur': `${particle.blur}px`,
+    '--sway-1': `${particle.sway1}px`,
+    '--sway-2': `${particle.sway2}px`,
+    '--sway-3': `${particle.sway3}px`,
+    '--sway-4': `${particle.sway4}px`,
+  }
+}
+
+const floatingHearts = ref(createParticles(42, {
+  durationMin: 9,
+  durationMax: 18,
+  sizeMin: 12,
+  sizeMax: 32,
+  opacityMin: 0.35,
+  opacityMax: 0.95,
+  blurMin: 0,
+  blurMax: 0,
+  swayMin: -42,
+  swayMax: 42,
+}))
+
+const romanceBokeh = ref(createParticles(36, {
+  durationMin: 12,
+  durationMax: 24,
+  sizeMin: 8,
+  sizeMax: 38,
+  opacityMin: 0.12,
+  opacityMax: 0.48,
+  blurMin: 1,
+  blurMax: 5,
+  swayMin: -60,
+  swayMax: 60,
+}))
+
+const floatingSnow = ref(createParticles(70, {
+  durationMin: 5,
+  durationMax: 13,
+  sizeMin: 3,
+  sizeMax: 16,
+  opacityMin: 0.35,
+  opacityMax: 0.95,
+  blurMin: 0,
+  blurMax: 2.5,
+  swayMin: -18,
+  swayMax: 18,
+}))
+
 const themeOptions = [
   { id: 'pistachio', name: '開心果', swatch: '#eadbc7' },
-  { id: 'matcha', name: '宇治抹茶', swatch: '#55745e' },
-  { id: 'christmas', name: '聖誕氣息', swatch: '#84383e' },
-  { id: 'romance', name: '浪漫節氣', swatch: '#e8d5e9' },
-  { id: 'winter', name: '凜冬漫雪', swatch: '#d8ebf3' },
+  { id: 'matcha', name: '宇治抹茶', swatch: '#507955' },
+  { id: 'christmas', name: '聖誕氣息', swatch: '#854047' },
+  { id: 'romance', name: '浪漫節氣', swatch: '#fbf4fa' },
+  { id: 'winter', name: '凜冬漫雪', swatch: '#ddf4f7' },
 ]
 
 
@@ -498,10 +592,7 @@ async function saveCardToPhone() {
 </script>
 
 <template>
-  <main class="page" :class="[
-    `theme-${selectedTheme}`,
-    { 'feedback-mode': screen === 'feedback' },
-  ]">
+  <main class="page">
     <div class="brand">✦ CHRISTMAS BUNNY ✦</div>
 
     <!-- 開場頁 -->
@@ -522,68 +613,8 @@ async function saveCardToPhone() {
         沒有對錯，跟著心情選就好。
       </p>
 
-      <!-- 新增：五款背景主題 -->
-      <div class="theme-picker">
-        <p class="theme-picker-title">先挑一款背景主題</p>
-
-        <div class="theme-grid">
-          <button v-for="theme in themeOptions" :key="theme.id" type="button" class="theme-option"
-            :class="{ selected: selectedTheme === theme.id }" :aria-pressed="selectedTheme === theme.id"
-            @click="selectedTheme = theme.id">
-            <span class="theme-swatch" :style="{ backgroundColor: theme.swatch }"></span>
-            {{ theme.name }}
-          </button>
-        </div>
-
-        <!-- 新增:特別頁--空白留言頁入口 -->
-        <button type="button" class="suggestion-entry" @click="screen = 'feedback'">
-          ＋ 留言提案
-        </button>
-      </div>
-
       <button class="primary-button" @click="startQuiz">
         開始小任務 <span>→</span>
-      </button>
-    </section>
-
-    <!-- 空白留言頁入口 的 "填寫區塊" -->
-    <section v-else-if="screen === 'feedback'" class="content feedback-content">
-      <p class="eyebrow">A LITTLE NOTE FOR DEJI</p>
-      <h1 class="feedback-title">想要什麼樣的背景？</h1>
-      <p class="feedback-description">
-        留下你最喜歡的顏色，或想對 Deji 說的話。
-      </p>
-
-      <form v-if="!feedbackSent" class="feedback-form" @submit.prevent="submitBackgroundFeedback">
-        <label class="feedback-field">
-          最想敲碗的背景顏色
-          <input v-model="feedbackBackground" maxlength="60" placeholder="例如：奶油黃、星空藍" />
-        </label>
-
-        <label class="feedback-field">
-          想留下的訊息
-          <textarea v-model="feedbackMessage" maxlength="500" rows="5" placeholder="想說什麼都可以寫在這裡 ♡"></textarea>
-        </label>
-
-        <p class="feedback-privacy">
-          送出後，你填寫的內容會寄到 Deji 的信箱。
-        </p>
-
-        <p v-if="feedbackError" class="error-message">
-          {{ feedbackError }}
-        </p>
-
-        <button class="primary-button" type="submit" :disabled="isSendingFeedback">
-          {{ isSendingFeedback ? '送出中…' : '送給 Deji' }}
-        </button>
-      </form>
-
-      <p v-else class="feedback-success">
-        收到你的提案了，謝謝你 ♡
-      </p>
-
-      <button class="back-button" type="button" @click="screen = 'intro'">
-        ← 回到開場
       </button>
     </section>
 
@@ -698,6 +729,55 @@ async function saveCardToPhone() {
     <section v-else-if="screen === 'card'" class="content final-card-content">
       <p class="eyebrow">A CHRISTMAS NOTE FOR YOU</p>
 
+      <section class="card-customizer">
+        <p class="theme-picker-title">挑選小卡背景</p>
+
+        <div class="theme-grid">
+          <button v-for="theme in themeOptions" :key="theme.id" type="button" class="theme-option"
+            :class="{ selected: selectedTheme === theme.id }" :aria-pressed="selectedTheme === theme.id"
+            @click="selectTheme(theme.id)">
+            <span class="theme-swatch" :style="{ backgroundColor: theme.swatch }"></span>
+            <span>{{ theme.name }}</span>
+          </button>
+
+          <button type="button" class="theme-option theme-proposal-option" :class="{ selected: showFeedbackForm }"
+            :aria-expanded="showFeedbackForm" @click="toggleFeedbackForm">
+            <span class="theme-swatch blank-swatch">＋</span>
+            <span>自訂提案</span>
+          </button>
+        </div>
+
+        <form v-if="showFeedbackForm && !feedbackSent" class="feedback-form" @submit.prevent="submitBackgroundFeedback">
+          <p class="feedback-form-title">想要什麼樣的背景？</p>
+
+          <label class="feedback-field">
+            最想敲碗的背景顏色
+            <input v-model="feedbackBackground" maxlength="60" placeholder="例如：奶油黃、星空藍" />
+          </label>
+
+          <label class="feedback-field">
+            想留下的訊息
+            <textarea v-model="feedbackMessage" maxlength="500" rows="4" placeholder="想說什麼都可以寫在這裡 ♡"></textarea>
+          </label>
+
+          <p class="feedback-privacy">
+            送出後，你填寫的內容會寄到 Deji 的信箱。
+          </p>
+
+          <p v-if="feedbackError" class="error-message">
+            {{ feedbackError }}
+          </p>
+
+          <button class="primary-button" type="submit" :disabled="isSendingFeedback">
+            {{ isSendingFeedback ? '送出中…' : '送給 Deji' }}
+          </button>
+        </form>
+
+        <p v-else-if="showFeedbackForm && feedbackSent" class="feedback-success">
+          收到你的提案了，謝謝你 ♡
+        </p>
+      </section>
+
       <div class="style-switch">
         <span>卡片氛圍</span>
 
@@ -714,7 +794,7 @@ async function saveCardToPhone() {
 
       <!-- 最後呈現的小卡_可以選擇 A / B 樣式 -->
 
-      <div ref="cardElement" class="final-card">
+      <div ref="cardElement" :class="['final-card', `theme-${selectedTheme}`]">
         <div class="card-bubble-layer" aria-hidden="true">
           <!-- A、B 都保留雅文的個人關鍵字 -->
           <span v-for="bubble in backgroundKeywords" :key="bubble.id" class="card-keyword-chip"
@@ -729,6 +809,21 @@ async function saveCardToPhone() {
               {{ label }}
             </span>
           </template>
+        </div>
+
+        <div v-if="selectedTheme === 'romance'" class="card-season-effects card-season-effects--hearts"
+          aria-hidden="true">
+          <span v-for="(particle, index) in romanceBokeh" :key="`bokeh-${index}`" class="romance-bokeh"
+            :style="particleStyle(particle)"></span>
+
+          <span v-for="(particle, index) in floatingHearts" :key="`heart-${index}`" class="floating-heart"
+            :class="{ 'floating-heart--white': index % 4 === 0 }" :style="particleStyle(particle)">♥</span>
+        </div>
+
+        <div v-else-if="selectedTheme === 'winter'" class="card-season-effects card-season-effects--snow"
+          aria-hidden="true">
+          <span v-for="(particle, index) in floatingSnow" :key="`snow-${index}`" class="floating-snow"
+            :style="particleStyle(particle)"></span>
         </div>
 
         <div class="card-text-mask" aria-hidden="true"></div>
@@ -828,47 +923,81 @@ async function saveCardToPhone() {
 }
 
 /* 卡片背景顏色 -- [宇治抹茶]  */
-.page.theme-matcha {
-  --theme-page: linear-gradient(180deg, #55745e, #355644);
-  --theme-surface: #5b795f;
+.page .final-card.theme-matcha {
+  /* --theme-page: linear-gradient(180deg, #55745e, #355644); */
+  --theme-surface: #507955;
   --theme-text: #fff8e6;
   --theme-muted: #e7e2cf;
   --theme-accent: #eee5c9;
   --theme-accent-text: #385643;
   --theme-border: #c3d0b8;
+
+  --card-mask-bg: rgb(255 255 255 / 14%);
+  /* 白色遮罩與透明度 */
+  --card-message-color: #fff8e6;
+  /* 祝福文字顏色 */
+
+  /* 標籤使用淺奶油底、深綠字 */
+  --card-chip-bg: rgb(255 250 243 / 94%);
+  --card-chip-text: #385643;
+  --card-chip-border: #fff8e6;
 }
 
 /* 卡片背景顏色 -- [聖誕氣息]  */
-.page.theme-christmas {
-  --theme-page: linear-gradient(180deg, #873c42, #612b35);
+.page .final-card.theme-christmas {
+  /* --theme-page: linear-gradient(180deg, #873c42, #612b35); */
   --theme-surface: #854047;
   --theme-text: #f8f1df;
   --theme-muted: #eaded0;
   --theme-accent: #b8c9a8;
   --theme-accent-text: #36523f;
   --theme-border: #d6b9a6;
+
+  --card-mask-bg: rgb(255 250 243 / 88%);
+  /* 白色遮罩與透明度 */
+  --card-message-color: #3b514a;
+  /* 祝福文字顏色 */
+
+  /* 標籤使用淺奶油底、深紅字 */
+  --card-chip-bg: rgb(255 250 243 / 94%);
+  --card-chip-text: #6f3038;
+  --card-chip-border: #fff8e6;
+
+  background-image: url('/CHRISTMAS-RED.PNG');
+  background-position: center;
+  background-size: cover;
 }
 
 /* 卡片背景顏色 -- [浪漫節氣]  */
-.page.theme-romance {
-  --theme-page: linear-gradient(180deg, #f1e4f0, #dfc8e2);
+.page .final-card.theme-romance {
+  /* --theme-page: linear-gradient(180deg, #f1e4f0, #dfc8e2); */
   --theme-surface: #fbf4fa;
   --theme-text: #49384e;
   --theme-muted: #78657d;
   --theme-accent: #8b668f;
   --theme-accent-text: #ffffff;
   --theme-border: #cfb9d2;
+
+  --card-mask-bg: rgb(255 255 255 / 76%);
+  /* 白色遮罩與透明度 */
+  --card-message-color: #49384e;
+  /* 祝福文字顏色 */
 }
 
 /* 卡片背景顏色 -- [凜冬漫雪]  */
-.page.theme-winter {
-  --theme-page: linear-gradient(180deg, #e8f4f8, #cfe5ef);
-  --theme-surface: #f7fcfd;
+.page .final-card.theme-winter {
+  /* --theme-page: linear-gradient(180deg, #e8f4f8, #cfe5ef); */
+  --theme-surface: #ddf4f7;
   --theme-text: #344d5b;
   --theme-muted: #687e89;
   --theme-accent: #5e8495;
   --theme-accent-text: #ffffff;
   --theme-border: #b8d2df;
+
+  --card-mask-bg: rgb(255 255 255 / 74%);
+  /* 白色遮罩與透明度 */
+  --card-message-color: #344d5b;
+  /* 祝福文字顏色 */
 }
 
 .page .brand,
@@ -921,11 +1050,45 @@ async function saveCardToPhone() {
   font-size: 12px;
 }
 
-.theme-options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.card-customizer {
+  width: 100%;
+  margin: 8px 0 16px;
+  padding: 0 16px 16px 16px;
+  border: 1px solid var(--theme-border);
+  border-radius: 18px;
+  background: var(--theme-surface);
+}
+
+.theme-proposal-option {
+  border-style: dashed;
+}
+
+.theme-option.selected {
+  outline: 2px solid var(--theme-accent);
+}
+
+.feedback-form-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 14px;
+}
+
+@media (max-width: 360px) {
+  .theme-grid {
+    gap: 6px;
+  }
+
+  .theme-option {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
 }
 
 .theme-option {
@@ -940,10 +1103,6 @@ async function saveCardToPhone() {
   color: var(--theme-text);
   font: inherit;
   font-size: 11px;
-}
-
-.theme-option.active {
-  outline: 2px solid var(--theme-accent);
 }
 
 .theme-swatch {
@@ -1470,15 +1629,16 @@ h1 {
   bottom: 8%;
   left: 4%;
   border-radius: 20px;
-  background: linear-gradient(180deg,
-      rgb(255 250 243 / 72%),
-      rgb(255 250 243 / 90%) 18%,
-      rgb(255 250 243 / 90%));
+  background: var(--card-mask-bg, rgb(255 250 243 / 90%));
   pointer-events: none;
 }
 
-/* 最上層：卡片內容保持清楚 */
-.final-card> :not(.card-bubble-layer):not(.card-text-mask) {
+.final-card .card-message {
+  color: var(--card-message-color, var(--theme-text));
+}
+
+/* 卡片內容在上層；愛心和雪球留在裝飾層 */
+.final-card> :not(.card-bubble-layer):not(.card-text-mask):not(.card-season-effects) {
   position: relative;
   z-index: 2;
 }
@@ -1532,10 +1692,10 @@ h1 {
   display: block;
   max-width: 42%;
   padding: 5px 8px;
-  border: 1px solid rgb(231 223 210 / 55%);
+  border: 1px solid var(--card-chip-border, rgb(231 223 210 / 55%));
   border-radius: 20px;
-  background: rgb(255 253 248 / 60%);
-  color: #829084;
+  background: var(--card-chip-bg, rgb(255 253 248 / 60%));
+  color: var(--card-chip-text, #829084);
   font-size: 10px;
   white-space: nowrap;
   transform: translate(-50%, -50%);
@@ -1543,7 +1703,7 @@ h1 {
 }
 
 .card-ambient-chip {
-  background: rgb(255 253 248 / 48%);
+  background: var(--card-chip-bg, rgb(255 253 248 / 48%));
   font-size: 9px;
 }
 
@@ -1598,7 +1758,7 @@ h1 {
 
 .card-brand {
   margin: 0;
-  color: #6a806c;
+  color: var(--theme-text, #6a806c);
   font-size: 11px;
   letter-spacing: 2px;
 }
@@ -1650,5 +1810,171 @@ h1 {
   margin-top: 10px;
   border: 1px solid #e8d9c2;
   border-radius: 14px;
+}
+
+/* 卡片主題動畫 */
+.card-season-effects {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 愛心、光點與雪球的連續循環動畫 */
+.floating-heart,
+.romance-bokeh,
+.floating-snow {
+  position: absolute;
+  display: block;
+  top: 110%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: top, transform, opacity;
+}
+
+.floating-heart {
+  color: #e879a7;
+  font-size: var(--particle-size);
+  text-shadow: 0 2px 8px rgb(208 70 128 / 35%);
+  animation: heart-float var(--particle-duration) var(--particle-delay) ease-in-out infinite;
+}
+
+.floating-heart--white {
+  color: #fff;
+}
+
+.romance-bokeh {
+  width: var(--particle-size);
+  height: var(--particle-size);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 80%);
+  filter: blur(var(--particle-blur));
+  animation: bokeh-float var(--particle-duration) var(--particle-delay) ease-in-out infinite;
+}
+
+.floating-snow {
+  width: var(--particle-size);
+  height: var(--particle-size);
+  top: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%,
+      #fff 0 25%,
+      #f7fbff 55%,
+      #d6e8f0 100%);
+  filter: blur(var(--particle-blur));
+  box-shadow: 0 2px 8px rgb(143 180 197 / 45%);
+  animation: snow-fall var(--particle-duration) var(--particle-delay) linear infinite;
+}
+
+@keyframes heart-float {
+  0% {
+    top: 110%;
+    opacity: 0;
+    transform: translateX(0) rotate(-12deg) scale(0.7);
+  }
+
+  10% {
+    opacity: var(--particle-opacity);
+  }
+
+  25% {
+    top: 75%;
+    transform: translateX(var(--sway-1)) rotate(10deg) scale(1);
+  }
+
+  50% {
+    top: 42%;
+    transform: translateX(var(--sway-2)) rotate(-8deg) scale(1.08);
+  }
+
+  75% {
+    top: 10%;
+    transform: translateX(var(--sway-3)) rotate(12deg) scale(0.95);
+  }
+
+  90% {
+    opacity: var(--particle-opacity);
+  }
+
+  100% {
+    top: -15%;
+    opacity: 0;
+    transform: translateX(var(--sway-4)) rotate(-10deg) scale(0.75);
+  }
+}
+
+@keyframes bokeh-float {
+  0% {
+    top: 110%;
+    opacity: 0;
+    transform: translateX(0) scale(0.7);
+  }
+
+  15% {
+    opacity: var(--particle-opacity);
+  }
+
+  50% {
+    top: 45%;
+    transform: translateX(var(--sway-2)) scale(1);
+  }
+
+  85% {
+    opacity: var(--particle-opacity);
+  }
+
+  100% {
+    top: -15%;
+    opacity: 0;
+    transform: translateX(var(--sway-4)) scale(1.2);
+  }
+}
+
+@keyframes snow-fall {
+  0% {
+    top: -12%;
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  10% {
+    opacity: var(--particle-opacity);
+  }
+
+  25% {
+    top: 15%;
+    transform: translateX(var(--sway-1));
+  }
+
+  50% {
+    top: 45%;
+    transform: translateX(var(--sway-2));
+  }
+
+  75% {
+    top: 78%;
+    transform: translateX(var(--sway-3));
+  }
+
+  90% {
+    opacity: var(--particle-opacity);
+  }
+
+  100% {
+    top: 112%;
+    opacity: 0;
+    transform: translateX(var(--sway-4));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .floating-heart,
+  .romance-bokeh,
+  .floating-snow {
+    animation: none;
+    display: none;
+  }
 }
 </style>
