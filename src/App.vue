@@ -105,6 +105,77 @@ function clearPointer() {
 
 const screen = ref('intro')
 const currentIndex = ref(0)
+
+// 猜謎頁狀態
+const giftAnswer = ref('')
+const giftStatus = ref('idle')
+const showGiftHint = ref(false)
+
+// 使用者輸入猜謎：若符合以下詞彙即可判定為 PASS
+const acceptedGiftAnswers = new Set([
+  '綠葉新包',
+  '綠野行囊',
+  '綠野新包',
+  '綠野包包',
+  '綠色包包',
+  '綠色的包包',
+  '綠色包',
+  '綠色的包',
+  '綠色水桶包',
+  '綠色女包',
+  '綠色手提包',
+  '綠色肩背包',
+  '綠色側背包',
+  '綠色斜背包',
+  '墨綠色包包',
+  '墨綠色包',
+  '墨綠色水桶包',
+  '墨綠包包',
+  '墨綠包',
+  '墨綠水桶包',
+  '橄欖綠包包',
+  '橄欖綠包',
+  '橄欖綠水桶包',
+  '橄欖綠色包包',
+  '橄欖綠色包',
+  '橄欖綠色水桶包',
+  '大地綠包包',
+  '大地綠的包包',
+  '抹茶綠包包',
+  '抹茶綠水桶包',
+  '深綠色包包',
+  '深綠色包',
+  '深綠色水桶包',
+  '水桶包',
+  'green bag',
+  'green bucket bag',
+  'olive green bag',
+  'olive green bucket bag',
+  'bucket bag',
+  'charles & keith bucket bag',
+  'chance 金屬釦水桶包',
+  '金屬釦水桶包',
+].map(normalizeGiftAnswer))
+
+function normalizeGiftAnswer(value) {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}]/gu, '')
+    .replaceAll('绿', '綠')
+    .replaceAll('橄榄', '橄欖')
+}
+
+function checkGiftAnswer() {
+  if (!giftAnswer.value.trim() || giftStatus.value === 'correct') return
+
+  const normalizedAnswer = normalizeGiftAnswer(giftAnswer.value)
+
+  giftStatus.value = acceptedGiftAnswers.has(normalizedAnswer)
+    ? 'correct'
+    : 'wrong'
+}
+
 const selectedTheme = ref('pistachio')
 
 function selectTheme(themeId) {
@@ -202,7 +273,7 @@ const floatingSnow = ref(createParticles(70, {
 
 const themeOptions = [
   { id: 'pistachio', name: '開心果', swatch: '#eadbc7' },
-  { id: 'matcha', name: '宇治抹茶', swatch: '#507955' },
+  { id: 'green', name: '大地綠', swatch: '#507955' },
   { id: 'christmas', name: '聖誕氣息', swatch: '#854047' },
   { id: 'romance', name: '浪漫節氣', swatch: '#fbf4fa' },
   { id: 'winter', name: '凜冬漫雪', swatch: '#ddf4f7' },
@@ -268,26 +339,21 @@ const progressPercent = computed(
 )
 
 const keywordTexts = [
-  '敲敲打打',
-  '儀式感',
-  '蔬食',
-  '喔居然',
+  '挺有餘裕',
+  '我是小雅',
+  '偏好蔬食',
   '有趣展覽',
-  '運動',
-  '覺得療癒',
-  '鮭魚炒飯',
+  '一起運動',
+  '上善豆家',
+  '敲敲打打',
+  '麻糬貼圖',
 ]
 
 const cardStyle = ref('A')
 const ambientLabels = [
   '聖誕快樂',
-  '一起散步',
-  '小小回憶',
+  '我是大吉',
   '兔兔出沒',
-  '慢慢吃飯',
-  '今天療癒',
-  '新的探險',
-  '敲敲打打',
 ]
 
 const visibleAmbientLabels = computed(() => {
@@ -595,7 +661,7 @@ async function saveCardToPhone() {
   <main class="page">
     <div class="brand">✦ CHRISTMAS BUNNY ✦</div>
 
-    <!-- 開場頁 -->
+    <!-- #region | CHRISTMASBUNNY 開場頁 (Cover) -->
     <section v-if="screen === 'intro'" class="content">
       <div class="rabbit-wrap">
         <img class="rabbit" src="/rabbit.png" alt="抱著聖誕禮物的兔兔" />
@@ -617,8 +683,9 @@ async function saveCardToPhone() {
         開始小任務 <span>→</span>
       </button>
     </section>
+    <!-- #endregion -->
 
-    <!-- 五題測驗頁：每次只顯示一題 -->
+    <!-- #region | 五題測驗頁：每次只顯示一題 -->
     <section v-else-if="screen === 'quiz'" class="content quiz-content">
       <div class="quiz-meta">
         <span>兔兔心情小測驗</span>
@@ -658,8 +725,9 @@ async function saveCardToPhone() {
         </button>
       </div>
     </section>
+    <!-- #endregion -->
 
-    <!-- 加入兔兔結果 -->
+    <!-- #region | 兔兔結果頁：測驗完成，可自訂背景標籤顯示 -->
     <section v-else-if="screen === 'result'" class="content result-content">
       <p class="eyebrow result-eyebrow">測驗完成 · 兔兔出現了</p>
 
@@ -724,8 +792,9 @@ async function saveCardToPhone() {
       </button>
 
     </section>
+    <!-- #endregion -->
 
-    <!-- 收下祝福後的小卡頁面 -->
+    <!-- #region | 收下祝福後的小卡片頁：可選擇不同背景主題、下載收藏 -->
     <section v-else-if="screen === 'card'" class="content final-card-content">
       <p class="eyebrow">A CHRISTMAS NOTE FOR YOU</p>
 
@@ -838,7 +907,7 @@ async function saveCardToPhone() {
 
         <p class="card-message">
           謝謝妳陪我一起吃飯、散步、運動、逛展覽，<br />
-          還有一起敲敲打打做戒指。<br />
+          還有一起敲敲打打做可愛戒指。<br />
           <br />
           那些看起來平常的小事，<br />
           都被我好好收進今年的回憶裡。<br />
@@ -868,14 +937,92 @@ async function saveCardToPhone() {
         <img class="save-image-preview" :src="savedImageUrl" alt="雅文的聖誕兔兔小卡" />
       </div>
 
+      <!-- 交換禮物-猜謎環節(入口) -->
+      <button type="button" class="next-button gift-next-button" @click="screen = 'gift'">
+        前往最後一個任務 →
+      </button>
       <button class="back-button" type="button" @click="screen = 'result'">
         ← 回到兔兔卡
       </button>
     </section>
+    <!-- #endregion -->
+
+    <!-- #region | 交換禮物猜謎頁：本兔兔旅程最後一個任務 -->
+    <section v-else-if="screen === 'gift'" class="content gift-content">
+      <div class="gift-card">
+        <p class="eyebrow">FINAL MISSION · CHRISTMAS BUNNY</p>
+
+        <h1 class="gift-title">最後一個任務<br />交換禮物</h1>
+
+        <p class="gift-intro">
+          在拆開聖誕禮物之前，<br />
+          先來猜猜看——<br />
+          聖誕兔兔為妳準備的交換禮物，到底是什麼？
+        </p>
+
+        <div class="gift-secret">
+          <p class="gift-secret-label">CHRISTMAS SECRET</p>
+          <p class="gift-cipher">ㄌ ㄧ ㄒ ㄋ</p>
+          <p class="gift-poem">
+            取四季之一色，<br />
+            借井邊之器形，<br />
+            藏日常之所需，<br />
+            伴心儀之人行。
+          </p>
+        </div>
+
+        <form class="gift-form" @submit.prevent="checkGiftAnswer">
+          <label for="gift-answer">請輸入妳的答案。</label>
+
+          <div class="gift-answer-wrap" :class="giftStatus">
+            <input id="gift-answer" v-model="giftAnswer" type="text" placeholder="聖誕兔兔準備了什麼？" autocomplete="off"
+              :disabled="giftStatus === 'correct'" :aria-invalid="giftStatus === 'wrong'"
+              @input="giftStatus = 'idle'" />
+
+            <span v-if="giftStatus === 'wrong'" aria-hidden="true">❌</span>
+            <span v-else-if="giftStatus === 'correct'" aria-hidden="true">✅</span>
+          </div>
+
+          <p v-if="giftStatus === 'wrong'" class="gift-feedback wrong" role="status">
+            差一點點！再想想兔兔給的提示吧。
+          </p>
+
+          <p v-else-if="giftStatus === 'correct'" class="gift-feedback correct" role="status">
+            恭喜妳，成功破解聖誕秘密！
+          </p>
+
+          <button type="submit" class="primary-button gift-submit"
+            :disabled="!giftAnswer.trim() || giftStatus === 'correct'">
+            {{ giftStatus === 'correct' ? '答對了！' : '輸入答案' }}
+          </button>
+
+          <button type="button" class="secondary-button gift-hint-button" :aria-expanded="showGiftHint"
+            @click="showGiftHint = !showGiftHint">
+            {{ showGiftHint ? '收起提示' : '偷偷看提示' }}
+          </button>
+        </form>
+
+        <div v-if="showGiftHint" class="gift-hint">
+          <strong>兔兔偷偷告訴妳⋯⋯</strong>
+          <p>在綠野仙蹤裡，有一位漂亮的小精靈要出門約會了，她會帶什麼呢？</p>
+        </div>
+
+        <div v-if="giftStatus === 'correct'" class="gift-success" role="status">
+          <p class="gift-success-title">打開禮物 88888！</p>
+          <p>聖誕兔兔的秘密，現在可以揭曉啦！</p>
+        </div>
+      </div>
+
+      <button class="back-button" type="button" @click="screen = 'card'">
+        ← 回到小卡
+      </button>
+    </section>
+    <!-- #endregion -->
 
   </main>
 </template>
 
+<!-- CSS 設計 -->
 <style scoped>
 :global(*) {
   box-sizing: border-box;
@@ -922,18 +1069,20 @@ async function saveCardToPhone() {
   background: var(--theme-page);
 }
 
-/* 卡片背景顏色 -- [宇治抹茶]  */
-.page .final-card.theme-matcha {
+/* 卡片背景顏色 -- [大地綠]  */
+.page .final-card.theme-green {
   /* --theme-page: linear-gradient(180deg, #55745e, #355644); */
-  --theme-surface: #507955;
+  --theme-surface: #749d38;
   --theme-text: #fff8e6;
   --theme-muted: #e7e2cf;
   --theme-accent: #eee5c9;
   --theme-accent-text: #385643;
   --theme-border: #c3d0b8;
 
-  --card-mask-bg: rgb(255 255 255 / 14%);
+  /* --card-mask-bg: rgb(255 255 255 / 32%); */
   /* 白色遮罩與透明度 */
+  --card-mask-bg: #9ba67eba;
+  /* 綠色遮罩與透明度 */
   --card-message-color: #fff8e6;
   /* 祝福文字顏色 */
 
@@ -941,6 +1090,11 @@ async function saveCardToPhone() {
   --card-chip-bg: rgb(255 250 243 / 94%);
   --card-chip-text: #385643;
   --card-chip-border: #fff8e6;
+
+  /* 背景圖片 */
+  background-image: url('/Green-Leather.jpg');
+  background-position: center;
+  background-size: cover;
 }
 
 /* 卡片背景顏色 -- [聖誕氣息]  */
@@ -953,7 +1107,7 @@ async function saveCardToPhone() {
   --theme-accent-text: #36523f;
   --theme-border: #d6b9a6;
 
-  --card-mask-bg: rgb(255 250 243 / 88%);
+  --card-mask-bg: rgb(255 250 243 / 85%);
   /* 白色遮罩與透明度 */
   --card-message-color: #3b514a;
   /* 祝福文字顏色 */
@@ -963,6 +1117,7 @@ async function saveCardToPhone() {
   --card-chip-text: #6f3038;
   --card-chip-border: #fff8e6;
 
+  /* 背景圖片 */
   background-image: url('/CHRISTMAS-RED.PNG');
   background-position: center;
   background-size: cover;
@@ -1334,7 +1489,7 @@ h1 {
   color: #8b8178;
   font: inherit;
   font-size: 12px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .next-button {
@@ -1620,16 +1775,17 @@ h1 {
   pointer-events: none;
 }
 
-/* 中間層：只淡化祝福文字區域的泡泡 */
+/* 中間層：用不透明底色遮住祝福文字區的標籤 */
 .card-text-mask {
   position: absolute;
   z-index: 1;
-  top: 50%;
+  top: 52%;
   right: 4%;
   bottom: 8%;
   left: 4%;
   border-radius: 20px;
   background: var(--card-mask-bg, rgb(255 250 243 / 90%));
+  box-shadow: inset 0 0 0 2px var(--card-mask-border, transparent);
   pointer-events: none;
 }
 
@@ -1780,10 +1936,11 @@ h1 {
 
 .card-title {
   font-size: 22px;
+  margin-bottom: 10px;
 }
 
 .card-message {
-  margin: 16px 0;
+  margin: 30px 0 16px;
   color: #6f746d;
   font-size: 12px;
   line-height: 2;
@@ -1976,5 +2133,242 @@ h1 {
     animation: none;
     display: none;
   }
+}
+
+/* 猜謎頁 CSS 設計 */
+.gift-content {
+  margin: 28px 0 24px;
+}
+
+.gift-card {
+  width: 100%;
+  padding: 24px 20px;
+  border: 1px solid #d8dfd0;
+  border-radius: 24px;
+  background: #fffaf3;
+  box-shadow: 0 10px 30px rgb(63 76 61 / 8%);
+}
+
+.gift-title {
+  margin: 0 0 14px;
+}
+
+.gift-intro {
+  margin: 0 0 22px;
+  color: #71796f;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.gift-secret {
+  padding: 18px 12px;
+  border: 1px dashed #aab99e;
+  border-radius: 18px;
+  background: #edf1e8;
+}
+
+.gift-secret-label {
+  margin: 0;
+  color: #64816f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.gift-cipher {
+  margin: 12px 0;
+  color: #3b514a;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 5px;
+}
+
+.gift-poem {
+  margin: 0;
+  color: #46564d;
+  font-size: 14px;
+  line-height: 2;
+  letter-spacing: 1px;
+}
+
+.gift-form {
+  display: grid;
+  gap: 11px;
+  margin-top: 22px;
+  text-align: left;
+}
+
+.gift-form label {
+  color: #46564d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gift-answer-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 13px;
+  border: 1.5px solid #b8c5b0;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.gift-answer-wrap:focus-within {
+  outline: 2px solid #8da77d;
+  outline-offset: 2px;
+}
+
+.gift-answer-wrap.wrong {
+  border-color: #b74444;
+  background: #fff4f4;
+}
+
+.gift-answer-wrap.correct {
+  border-color: #43824d;
+  background: #f0f8ed;
+}
+
+.gift-answer-wrap input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #344737;
+  font: inherit;
+  font-size: 15px;
+}
+
+.gift-feedback {
+  margin: 0;
+  font-size: 12px;
+}
+
+.gift-feedback.wrong {
+  color: #a33232;
+}
+
+.gift-feedback.correct {
+  color: #326b3b;
+}
+
+.gift-submit,
+.gift-hint-button {
+  width: 100%;
+}
+
+.gift-hint-button {
+  border: 1px solid #b8c5b0;
+  background: transparent;
+  color: #52664f;
+}
+
+.gift-hint,
+.gift-success {
+  margin-top: 16px;
+  padding: 15px;
+  border-radius: 14px;
+  background: #edf1e8;
+  color: #46564d;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.gift-hint p,
+.gift-success p {
+  margin: 5px 0 0;
+}
+
+.gift-success {
+  border: 1px solid #88a77a;
+  background: #f0f8ed;
+}
+
+.gift-success-title {
+  color: #3b6842;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.page .gift-next-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  margin-top: 16px;
+  padding: 0 20px;
+  border: 0;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  background-color: #64816f;
+  background-image: none;
+  box-shadow: 0 8px 18px rgb(76 106 85 / 20%);
+  animation: gift-color-cycle 9s linear infinite;
+}
+
+.page .gift-next-button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -100% -80%;
+  border-radius: inherit;
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 22px,
+    rgb(255 255 255 / 24%) 22px 48px
+  );
+  transform: translate3d(-6%, 0, 0);
+  pointer-events: none;
+  will-change: transform;
+  animation: gift-stripe-slide 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes gift-stripe-slide {
+  from {
+    transform: translate3d(-6%, 0, 0);
+  }
+
+  to {
+    transform: translate3d(6%, 0, 0);
+  }
+}
+
+@keyframes gift-color-cycle {
+  0%,
+  100% {
+    background-color: #64816f;
+  }
+
+  25% {
+    background-color: #9b3b45;
+  }
+
+  50% {
+    background-color: #805b26;
+  }
+
+  75% {
+    background-color: #355b44;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .gift-next-button,
+  .page .gift-next-button::before {
+    animation: none;
+  }
+}
+
+/* 主題 -- 大地綠與聖誕紅：祝福內容面板加金色內框 */
+.page .final-card.theme-green {
+  --card-mask-border: #e4bd5a;
+}
+
+.page .final-card.theme-christmas {
+  --card-mask-border: #e4bd5a;
 }
 </style>
