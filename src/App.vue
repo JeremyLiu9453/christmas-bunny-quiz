@@ -1020,6 +1020,13 @@ async function saveCardToPhone() {
     <!-- #endregion -->
 
   </main>
+
+  <!-- #region | Copyright Deji 個人著作 -->
+  <footer class="site-copyright">
+    © 2026 Deji. All rights reserved.
+  </footer>
+  <!-- #endregion -->
+
 </template>
 
 <!-- CSS 設計 -->
@@ -2316,11 +2323,9 @@ h1 {
   z-index: -1;
   inset: -100% -80%;
   border-radius: inherit;
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 22px,
-    rgb(255 255 255 / 24%) 22px 48px
-  );
+  background-image: repeating-linear-gradient(135deg,
+      transparent 0 22px,
+      rgb(255 255 255 / 24%) 22px 48px);
   transform: translate3d(-6%, 0, 0);
   pointer-events: none;
   will-change: transform;
@@ -2338,6 +2343,7 @@ h1 {
 }
 
 @keyframes gift-color-cycle {
+
   0%,
   100% {
     background-color: #64816f;
@@ -2357,6 +2363,7 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .page .gift-next-button,
   .page .gift-next-button::before {
     animation: none;
@@ -2370,5 +2377,17 @@ h1 {
 
 .page .final-card.theme-christmas {
   --card-mask-border: #e4bd5a;
+}
+
+/* Deji Copyright CSS */
+.site-copyright {
+  width: 100%;
+  margin-top: 10px;
+  margin-bottom: 10px;
+  /* padding-top: 24px; */
+  color: var(--theme-muted);
+  font-size: 11px;
+  text-align: center;
+  letter-spacing: 0.5px;
 }
 </style>
