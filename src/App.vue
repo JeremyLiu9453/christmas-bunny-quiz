@@ -1864,6 +1864,7 @@ h1 {
 }
 
 /* 中間層：用不透明底色遮住祝福文字區的標籤 */
+/* 祝福文字背景遮罩 - 跨平台相容版本 */
 .card-text-mask {
   position: absolute;
   z-index: 1;
@@ -1871,9 +1872,17 @@ h1 {
   right: 4%;
   bottom: 8%;
   left: 4%;
+
   border-radius: 20px;
   background: var(--card-mask-bg, rgb(255 250 243 / 90%));
-  box-shadow: inset 0 0 0 2px var(--card-mask-border, transparent);
+
+  /* 金色邊框 */
+  border: 2px solid var(--card-mask-border, transparent);
+  box-sizing: border-box;
+
+  /* 避免 iOS Canvas 渲染異常 */
+  box-shadow: none;
+
   pointer-events: none;
 }
 
