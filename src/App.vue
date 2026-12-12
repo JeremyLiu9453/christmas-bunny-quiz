@@ -944,7 +944,7 @@ async function generateCardImage() {
           inputmode="numeric"
           autocomplete="off"
           maxlength="10"
-          placeholder="請輸入出生年月日 (例如: 1997/12/28)"
+          placeholder="請輸入出生年月日 (例如: 1958/08/29)"
           :disabled="verificationStatus === 'success'"
           :aria-invalid="verificationStatus === 'error'"
           @input="resetVerificationStatus"
@@ -976,7 +976,7 @@ async function generateCardImage() {
           v-if="verificationStatus === 'error'"
           class="verification-feedback verification-error"
         >
-          輸入錯誤，請勿盜用他人領取此機密文件；
+          輸入錯誤，請勿盜用他人領取此機密文件；</br>
           若經查核，確認屬實會向地方戴局予以通報。
         </p>
 
