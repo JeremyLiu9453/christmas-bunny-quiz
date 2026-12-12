@@ -713,13 +713,77 @@ async function generateCardImage() {
         imageTimeout: 15000,
         foreignObjectRendering: false,
         logging: true,
+
+        // 僅修改匯出圖片的 DOM
+        onclone: (clonedDoc) => {
+
+          const card = clonedDoc.querySelector('.final-card')
+
+          if (!card) return
+
+          // 確保主題底色正確輸出
+          if (card.classList.contains('theme-romance')) {
+            card.style.backgroundColor = '#fbf4fa'
+          }
+
+          if (card.classList.contains('theme-winter')) {
+            card.style.backgroundColor = '#ddf4f7'
+          }
+
+          // #region | 靜態粒子背景
+
+          const particles = card.querySelectorAll(
+            '.floating-heart, .romance-bokeh, .floating-snow'
+          )
+
+          particles.forEach((particle, index) => {
+
+            const style = particle.style
+
+            // 停止動畫並指定可見位置
+            style.setProperty('animation', 'none', 'important')
+            style.setProperty('display', 'block', 'important')
+            style.setProperty('transform', 'none', 'important')
+            style.setProperty('filter', 'none', 'important')
+            style.setProperty('box-shadow', 'none', 'important')
+            style.setProperty('text-shadow', 'none', 'important')
+
+            // 將粒子分散於卡片背景
+            style.top = `${5 + ((index * 23) % 88)}%`
+
+            // 浪漫節氣：愛心
+            if (particle.classList.contains('floating-heart')) {
+              style.opacity = '0.65'
+              style.transform = `rotate(${index % 2 === 0 ? -12 : 12}deg)`
+            }
+
+            // 浪漫節氣：白色光點
+            else if (particle.classList.contains('romance-bokeh')) {
+              style.opacity = '0.45'
+              style.background = '#ffffff'
+              style.borderRadius = '50%'
+            }
+
+            // 凜冬漫雪：白色雪球
+            else if (particle.classList.contains('floating-snow')) {
+              style.opacity = '0.85'
+              style.background = '#ffffff'
+              style.borderRadius = '50%'
+            }
+
+          })
+
+          // #endregion
+
+        },
+
       })
 
       savedImageUrl.value = canvas.toDataURL('image/png')
 
     } else {
 
-      // PC 原有渲染引擎
+      // PC 維持原本的圖片渲染方式
       savedImageUrl.value = await toPng(cardElement.value, {
         pixelRatio: 2,
         cacheBust: true,
