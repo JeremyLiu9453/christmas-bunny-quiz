@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { supabase } from './lib/supabaseClient'
 import { toPng } from 'html-to-image'
 
@@ -559,6 +559,11 @@ const savedImageUrl = ref('')
 const isGenerating = ref(false)
 const exportError = ref('')
 
+watch([selectedTheme, cardStyle, backgroundKeywords], () => {
+  savedImageUrl.value = ''
+  exportError.value = ''
+}, { deep: true })
+
 // async function generateCardImage() {
 //   if (!cardElement.value || isGenerating.value) return
 
@@ -582,74 +587,119 @@ function downloadPng(dataUrl) {
   const link = document.createElement('a')
   link.href = dataUrl
   link.download = 'christmas-bunny-card.png'
+  link.style.display = 'none'
+  document.body.appendChild(link)
   link.click()
+  link.remove()
 }
 
-async function saveCardToPhone() {
+function dataUrlToFile(dataUrl) {
+  const [header, base64] = dataUrl.split(',')
+  const mime = header.match(/data:(.*?);base64/)?.[1] || 'image/png'
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+
+  return new File([bytes], 'christmas-bunny-card.png', { type: mime })
+}
+
+function shareOrDownloadCard() {
+  if (!savedImageUrl.value) return
+
+  exportError.value = ''
+
+  try {
+    const file = dataUrlToFile(savedImageUrl.value)
+
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      navigator.share({
+        files: [file],
+        title: '雅文的聖誕兔兔小卡',
+      }).catch((error) => {
+        if (error.name === 'AbortError') return
+
+        console.error('Card image share failed:', error)
+        exportError.value = '分享失敗，請長按下方卡片圖片，選擇「儲存影像」。'
+      })
+
+      return
+    }
+
+    downloadPng(savedImageUrl.value)
+  } catch (error) {
+    console.error('Card image save failed:', error)
+    exportError.value = '圖片儲存失敗，請長按下方卡片圖片，選擇「儲存影像」。'
+  }
+}
+
+function preloadImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+
+    image.onload = () => resolve()
+    image.onerror = () => reject(new Error(`圖片載入失敗：${url}`))
+    image.src = url
+
+    if (image.complete) {
+      if (image.naturalWidth > 0) {
+        resolve()
+      } else {
+        reject(new Error(`圖片載入失敗：${url}`))
+      }
+    }
+  })
+}
+
+async function generateCardImage() {
   if (!cardElement.value || isGenerating.value) return
 
   isGenerating.value = true
   exportError.value = ''
+  savedImageUrl.value = ''
 
   try {
     await document.fonts.ready
 
     const images = [...cardElement.value.querySelectorAll('img')]
 
-    await Promise.all(
-      images.map(async (img) => {
-        if (!img.complete) {
-          await new Promise((resolve, reject) => {
-            img.addEventListener('load', resolve, { once: true })
-            img.addEventListener('error', reject, { once: true })
-          })
-        }
+    await Promise.all(images.map(async (image) => {
+      if (!image.complete) {
+        await new Promise((resolve, reject) => {
+          image.addEventListener('load', resolve, { once: true })
+          image.addEventListener('error', reject, { once: true })
+        })
+      }
 
-        if (img.decode) {
-          await img.decode()
-        }
-      })
-    )
+      if (image.naturalWidth === 0) {
+        throw new Error(`卡片圖片載入失敗：${image.currentSrc || image.src}`)
+      }
 
-    // 讓 Safari 多完成幾次畫面繪製
+      if (image.decode) {
+        await image.decode()
+      }
+    }))
+
+    const backgroundImage = getComputedStyle(cardElement.value).backgroundImage
+    const backgroundUrls = [...backgroundImage.matchAll(/url\((["']?)(.*?)\1\)/g)]
+      .map((match) => new URL(match[2], document.baseURI).href)
+
+    await Promise.all(backgroundUrls.map(preloadImage))
+
     await new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     })
 
-    const dataUrl = await toPng(cardElement.value, {
+    savedImageUrl.value = await toPng(cardElement.value, {
       pixelRatio: 2,
       cacheBust: true,
       stabilizationAttempts: 3,
     })
-
-    const blob = await (await fetch(dataUrl)).blob()
-    const file = new File([blob], 'christmas-bunny-card.png', {
-      type: 'image/png',
-    })
-
-    if (
-      navigator.share &&
-      navigator.canShare?.({ files: [file] })
-    ) {
-      try {
-        await navigator.share({
-          files: [file],
-          title: '雅文的聖誕兔兔小卡',
-        })
-        return
-      } catch (error) {
-        // 使用者關閉分享選單時，不再觸發下載
-        if (error.name === 'AbortError') return
-
-        console.warn('分享失敗，改用下載 PNG', error)
-      }
-    }
-
-    // 不支援分享圖片時，改下載 PNG 檔
-    downloadPng(dataUrl)
   } catch (error) {
     console.error('Card image export failed:', error)
-    exportError.value = '圖片製作失敗，請稍後再試一次。'
+    exportError.value = '圖片製作失敗，請確認兔兔與卡片背景圖片已載入，再試一次。'
   } finally {
     isGenerating.value = false
   }
@@ -863,7 +913,7 @@ async function saveCardToPhone() {
 
       <!-- 最後呈現的小卡_可以選擇 A / B 樣式 -->
 
-      <div ref="cardElement" :class="['final-card', `theme-${selectedTheme}`]">
+      <div v-if="!savedImageUrl" ref="cardElement" :class="['final-card', `theme-${selectedTheme}`]">
         <div class="card-bubble-layer" aria-hidden="true">
           <!-- A、B 都保留雅文的個人關鍵字 -->
           <span v-for="bubble in backgroundKeywords" :key="bubble.id" class="card-keyword-chip"
@@ -918,29 +968,28 @@ async function saveCardToPhone() {
 
         <p class="card-signature">— Deji ♡</p>
       </div>
+      <img v-else class="card-generated-preview" :src="savedImageUrl" alt="雅文的聖誕兔兔小卡預覽" />
 
-      <button class="blessing-button" type="button" :disabled="isGenerating" @click="saveCardToPhone">
-        {{ isGenerating ? '正在製作卡片…' : '儲存圖片至手機' }}
+      <button class="blessing-button" type="button" :disabled="isGenerating"
+        @click="savedImageUrl ? shareOrDownloadCard() : generateCardImage()">
+        {{
+          isGenerating
+            ? '正在製作卡片…'
+            : savedImageUrl
+              ? '2.點此儲存圖片至手機'
+              : '1.產生預覽畫面'
+        }}
       </button>
 
       <p v-if="exportError" class="error-message">
         {{ exportError }}
       </p>
 
-      <div v-if="savedImageUrl" class="save-image-panel">
-        <p class="editor-hint">
-          點擊後請在分享選單選「儲存影像」；若沒有此選項，可選「儲存到檔案」。
-        </p>
-        <!-- <p>
-          卡片圖片完成了！長按圖片，選擇「加入照片」或「儲存影像」。
-        </p> -->
-        <img class="save-image-preview" :src="savedImageUrl" alt="雅文的聖誕兔兔小卡" />
-      </div>
-
       <!-- 交換禮物-猜謎環節(入口) -->
       <button type="button" class="next-button gift-next-button" @click="screen = 'gift'">
-        前往最後一個任務 →
+        COME HERE ~ 前往最後一個任務 →
       </button>
+
       <button class="back-button" type="button" @click="screen = 'result'">
         ← 回到兔兔卡
       </button>
@@ -1967,13 +2016,11 @@ h1 {
   line-height: 1.7;
 }
 
-.save-image-preview {
+.card-generated-preview {
   display: block;
   width: 100%;
   height: auto;
-  margin-top: 10px;
-  border: 1px solid #e8d9c2;
-  border-radius: 14px;
+  margin: 0;
 }
 
 /* 卡片主題動畫 */
