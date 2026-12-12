@@ -104,7 +104,67 @@ function clearPointer() {
 }
 
 
-const screen = ref('intro')
+// #region | STEP 00 - 身分驗證 Identity Verification
+
+const screen = ref('verification')
+
+// 驗證密碼
+const VERIFICATION_PASSWORD = '19990830'
+
+// 驗證狀態
+const verificationInput = ref('')
+const verificationStatus = ref('idle')
+
+// idle    : 尚未驗證
+// success : 驗證成功
+// error   : 驗證失敗
+
+function resetVerificationStatus() {
+  if (verificationStatus.value !== 'success') {
+    verificationStatus.value = 'idle'
+  }
+}
+
+function verifyIdentity() {
+  if (verificationStatus.value === 'success') return
+
+  // 支援 YYYYMMDD 及 YYYY/MM/DD 格式
+  const input = verificationInput.value
+    .normalize('NFKC')
+    .trim()
+
+  const normalizedInput = input.replaceAll('/', '')
+
+  const isValidFormat =
+    /^\d{8}$/.test(input) ||
+    /^\d{4}\/\d{2}\/\d{2}$/.test(input)
+
+  if (
+    isValidFormat &&
+    normalizedInput === VERIFICATION_PASSWORD
+  ) {
+    verificationStatus.value = 'success'
+
+    // 保留成功畫面 900ms，再進入開場頁
+    setTimeout(() => {
+      screen.value = 'intro'
+
+      // 清除使用者輸入的生日資料
+      verificationInput.value = ''
+
+      window.scrollTo({
+        top: 0,
+        behavior: 'smooth',
+      })
+    }, 900)
+
+  } else {
+    verificationStatus.value = 'error'
+  }
+}
+
+// #endregion
+
 const currentIndex = ref(0)
 
 // 猜謎頁狀態
@@ -806,9 +866,157 @@ async function generateCardImage() {
 <template>
   <main class="page">
     <div class="brand">✦ CHRISTMAS BUNNY ✦</div>
+    
+    <!-- #region | [00] 專屬身分驗證頁面 -->
 
-    <!-- #region | CHRISTMASBUNNY 開場頁 (Cover) -->
-    <section v-if="screen === 'intro'" class="content">
+<section
+  v-if="screen === 'verification'"
+  class="content verification-content"
+>
+  <div class="verification-card">
+
+    <!-- 鎖頭 ICON -->
+    <div
+      class="verification-lock"
+      :class="{ unlocked: verificationStatus === 'success' }"
+    >
+      <svg
+        width="28"
+        height="28"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="4" y="10" width="16" height="11" rx="3" />
+
+        <path
+          v-if="verificationStatus === 'success'"
+          d="M8 10V6a4 4 0 0 1 8 0"
+        />
+
+        <path
+          v-else
+          d="M8 10V7a4 4 0 0 1 8 0v3"
+        />
+
+        <path d="M12 14v3" />
+      </svg>
+    </div>
+
+    <p class="verification-eyebrow">
+      CONFIDENTIAL
+    </p>
+
+    <h1 class="verification-title">
+      輸入驗證密碼
+    </h1>
+
+    <p class="verification-description">
+      這是一份專屬於妳的聖誕機密文件。<br />
+      請先完成身分驗證，以取得開啟權限。
+    </p>
+
+    <form
+      class="verification-form"
+      @submit.prevent="verifyIdentity"
+    >
+      <label
+        class="verification-label"
+        for="verification-password"
+      >
+        驗證密碼
+      </label>
+
+      <!-- 驗證輸入框 -->
+      <div
+        class="verification-input-wrap"
+        :class="`is-${verificationStatus}`"
+      >
+        <input
+          id="verification-password"
+          v-model="verificationInput"
+          class="verification-input"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="10"
+          placeholder="請輸入出生年月日 (例如: 1997/12/28)"
+          :disabled="verificationStatus === 'success'"
+          :aria-invalid="verificationStatus === 'error'"
+          @input="resetVerificationStatus"
+        />
+
+        <!-- 驗證成功 ICON -->
+        <span
+          v-if="verificationStatus === 'success'"
+          class="verification-icon success-icon"
+          aria-hidden="true"
+        >
+          ✓
+        </span>
+
+        <!-- 驗證錯誤 ICON -->
+        <span
+          v-else-if="verificationStatus === 'error'"
+          class="verification-icon error-icon"
+          aria-hidden="true"
+        >
+          ×
+        </span>
+      </div>
+
+      <!-- 驗證結果提示 -->
+      <div aria-live="polite">
+
+        <p
+          v-if="verificationStatus === 'error'"
+          class="verification-feedback verification-error"
+        >
+          輸入錯誤，請勿盜用他人領取此機密文件；
+          若經查核，確認屬實會向地方戴局予以通報。
+        </p>
+
+        <p
+          v-else-if="verificationStatus === 'success'"
+          class="verification-feedback verification-success"
+        >
+          身分驗證成功，歡迎領取妳的專屬聖誕驚喜。
+        </p>
+
+      </div>
+
+      <!-- 提交驗證 -->
+      <button
+        type="submit"
+        class="verification-button"
+        :disabled="
+          !verificationInput.trim() ||
+          verificationStatus === 'success'
+        "
+      >
+        {{
+          verificationStatus === 'success'
+            ? '驗證成功 ✓'
+            : '確認驗證 →'
+        }}
+      </button>
+    </form>
+
+    <p class="verification-footer">
+      AUTHORIZED RECIPIENT ONLY
+    </p>
+
+  </div>
+</section>
+
+<!-- #endregion -->
+
+    <!-- #region | [01] CHRISTMASBUNNY 開場頁 (Cover) -->
+    <section v-else-if="screen === 'intro'" class="content">
       <div class="rabbit-wrap">
         <img class="rabbit" src="/rabbit.png" alt="抱著聖誕禮物的兔兔" />
       </div>
@@ -831,7 +1039,7 @@ async function generateCardImage() {
     </section>
     <!-- #endregion -->
 
-    <!-- #region | 五題測驗頁：每次只顯示一題 -->
+    <!-- #region | [02] 五題測驗頁：每次只顯示一題 -->
     <section v-else-if="screen === 'quiz'" class="content quiz-content">
       <div class="quiz-meta">
         <span>兔兔心情小測驗</span>
@@ -873,7 +1081,7 @@ async function generateCardImage() {
     </section>
     <!-- #endregion -->
 
-    <!-- #region | 兔兔結果頁：測驗完成，可自訂背景標籤顯示 -->
+    <!-- #region | [03] 兔兔結果頁：測驗完成，可自訂背景標籤顯示 -->
     <section v-else-if="screen === 'result'" class="content result-content">
       <p class="eyebrow result-eyebrow">測驗完成 · 兔兔出現了</p>
 
@@ -940,7 +1148,7 @@ async function generateCardImage() {
     </section>
     <!-- #endregion -->
 
-    <!-- #region | 收下祝福後的小卡片頁：可選擇不同背景主題、下載收藏 -->
+    <!-- #region | [04] 收下祝福後的小卡片頁：可選擇不同背景主題、下載收藏 -->
     <section v-else-if="screen === 'card'" class="content final-card-content">
       <p class="eyebrow">A CHRISTMAS NOTE FOR YOU</p>
 
@@ -1092,7 +1300,7 @@ async function generateCardImage() {
     </section>
     <!-- #endregion -->
 
-    <!-- #region | 交換禮物猜謎頁：本兔兔旅程最後一個任務 -->
+    <!-- #region | [05] 交換禮物猜謎頁：本兔兔旅程最後一個任務 -->
     <section v-else-if="screen === 'gift'" class="content gift-content">
       <div class="gift-card">
         <p class="eyebrow">FINAL MISSION · CHRISTMAS BUNNY</p>
@@ -1166,7 +1374,7 @@ async function generateCardImage() {
 
   </main>
 
-  <!-- #region | Copyright Deji 個人著作 -->
+  <!-- #region | [footer] Copyright Deji 個人著作 -->
   <footer class="site-copyright">
     © 2026 Deji. All rights reserved.
   </footer>
@@ -1197,6 +1405,235 @@ async function generateCardImage() {
   padding: 0;
 }
 
+
+/* #region | [00] - 身分驗證頁面 */
+
+.verification-content {
+  width: 100%;
+  max-width: 440px;
+  margin: 48px auto 32px;
+}
+
+/* 驗證視窗 */
+.verification-card {
+  width: 100%;
+  padding: 30px 20px 24px;
+  border: 1px solid #e8d9c2;
+  border-radius: 26px;
+  background: #fffaf3;
+  box-shadow: 0 12px 32px rgb(106 88 69 / 8%);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* 鎖頭圖示 */
+.verification-lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: #e8eee5;
+  color: #64816f;
+  transition: background-color 0.25s ease,
+              color 0.25s ease;
+}
+
+.verification-lock.unlocked {
+  background: #dcefd8;
+  color: #51834c;
+}
+
+/* 英文標題 */
+.verification-eyebrow {
+  margin: 0 0 10px;
+  color: #829084;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3px;
+}
+
+/* 中文標題 */
+.page .verification-title {
+  margin: 0 0 14px;
+  color: #3b514a;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.verification-description {
+  margin: 0 0 26px;
+  color: #7e827a;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+/* 表單 */
+.verification-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.verification-label {
+  color: #3b514a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 驗證輸入框 */
+.verification-input-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 12px;
+  border: 1.5px solid #ded5c7;
+  border-radius: 12px;
+  background: #ffffff;
+  box-sizing: border-box;
+
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.verification-input-wrap:focus-within {
+  border-color: #64816f;
+}
+
+/* 輸入文字 */
+.verification-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 14px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #3b514a;
+
+  /* 防止 iPhone 點擊輸入框時自動放大 */
+  font-size: 16px;
+  font-family: inherit;
+
+  box-sizing: border-box;
+}
+
+.verification-input::placeholder {
+  color: #a6a39d;
+  font-size: 12px;
+}
+
+/* PASS：淡綠色 */
+.verification-input-wrap.is-success {
+  background: #e8f3e6;
+  border-color: #88a77a;
+}
+
+/* FAIL：淡紅色 */
+.verification-input-wrap.is-error {
+  background: #fbe7e7;
+  border-color: #d39191;
+}
+
+/* 驗證結果 ICON */
+.verification-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.success-icon {
+  color: #648b5d;
+}
+
+.error-icon {
+  color: #b84b4b;
+}
+
+/* 驗證結果文字 */
+.verification-feedback {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.verification-error {
+  color: #b84b4b;
+}
+
+.verification-success {
+  color: #51834c;
+}
+
+/* 驗證按鈕 */
+.verification-button {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 6px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 30px;
+  background: #64816f;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.verification-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 驗證視窗底部文字 */
+.verification-footer {
+  margin: 22px 0 0;
+  color: #a49b8e;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+}
+
+/* 手機 RWD */
+@media (max-width: 380px) {
+
+  .verification-content {
+    margin-top: 30px;
+  }
+
+  .verification-card {
+    padding: 24px 14px 20px;
+  }
+
+  .verification-input::placeholder {
+    font-size: 10px;
+  }
+
+  .page .verification-title {
+    font-size: 24px;
+  }
+
+}
+
+/* #endregion */
+
+
+/* 標題 ✦ CHRISTMAS BUNNY ✦ */
 .page {
   min-height: 100vh;
   min-height: 100svh;
