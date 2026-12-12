@@ -1,4 +1,5 @@
 <script setup>
+import html2canvas from 'html2canvas'
 import { computed, ref, watch } from 'vue'
 import { supabase } from './lib/supabaseClient'
 import { toPng } from 'html-to-image'
@@ -564,10 +565,10 @@ watch([selectedTheme, cardStyle, backgroundKeywords], () => {
   exportError.value = ''
 }, { deep: true })
 
-// async function generateCardImage() {
+// async function  {
 //   if (!cardElement.value || isGenerating.value) return
 
-//   isGenerating.value = true
+//   isGenerating.value = truegenerateCardImage()
 //   exportError.value = ''
 
 //   try {
@@ -692,11 +693,42 @@ async function generateCardImage() {
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     })
 
-    savedImageUrl.value = await toPng(cardElement.value, {
-      pixelRatio: 2,
-      cacheBust: true,
-      stabilizationAttempts: 3,
-    })
+    // #region | 跨平台圖片渲染
+
+    const isIOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (
+        navigator.platform === 'MacIntel' &&
+        navigator.maxTouchPoints > 1
+      )
+
+    if (isIOS) {
+
+      // iPhone / iPad 專用渲染引擎
+      const canvas = await html2canvas(cardElement.value, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: null,
+        imageTimeout: 15000,
+        foreignObjectRendering: false,
+        logging: true,
+      })
+
+      savedImageUrl.value = canvas.toDataURL('image/png')
+
+    } else {
+
+      // PC 原有渲染引擎
+      savedImageUrl.value = await toPng(cardElement.value, {
+        pixelRatio: 2,
+        cacheBust: true,
+      })
+
+    }
+
+    // #endregion
+
   } catch (error) {
     console.error('Card image export failed:', error)
     exportError.value = '圖片製作失敗，請確認兔兔與卡片背景圖片已載入，再試一次。'
